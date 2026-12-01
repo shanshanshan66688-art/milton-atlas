@@ -73,14 +73,14 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     for (var i = 0; i < profileXR.length; i++) {
       pts.push(new THREE.Vector2(profileXR[i][1], profileXR[i][0]));
     }
-    var geo = new THREE.LatheGeometry(pts, segs || 28);
+    var geo = new THREE.LatheGeometry(pts, segs || 16);
     geo.rotateZ(-PI / 2);
     return geo;
   }
 
-  function makeAxialExtrude(shape, xStart, xEnd, bevel) {
+  function makeAxialExtrude(shape, xStart, xEnd, bevel, curveSegs) {
     var len = xEnd - xStart;
-    var opts = { depth: len, bevelEnabled: false, curveSegments: 12, steps: 1 };
+    var opts = { depth: len, bevelEnabled: false, curveSegments: curveSegs || 8, steps: 1 };
     var offset = xStart;
     if (bevel) {
       opts.bevelEnabled = true;
@@ -104,7 +104,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
           [x1 - c, rIn], [x0 + c, rIn], [x0, rIn + c], [x0, rOut - c], [x0 + c, rOut]
         ]
       : [[x0, rOut], [x1, rOut], [x1, rIn], [x0, rIn], [x0, rOut]];
-    return makeAxialLathe(p, segs || 32);
+    return makeAxialLathe(p, segs || 20);
   }
 
   function makeRectSweep(pts, width, thick, closed, fixedUp) {
@@ -279,15 +279,12 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
 
   function makeBoltGroup(rHead, hHead, rWash, matHead) {
     var g = new THREE.Group();
-    var wash = new THREE.CylinderGeometry(rWash, rWash, hHead * 0.22, 12);
+    var wash = new THREE.CylinderGeometry(rWash, rWash, hHead * 0.22, 8);
     wash.rotateZ(PI / 2);
     addM(g, wash, M.aluMach, hHead * 0.11, 0, 0);
     var head = new THREE.CylinderGeometry(rHead, rHead, hHead, 6);
     head.rotateZ(PI / 2);
     addM(g, head, matHead || M.fastener, hHead * 0.72, 0, 0);
-    var sock = new THREE.CylinderGeometry(rHead * 0.45, rHead * 0.45, hHead * 0.18, 6);
-    sock.rotateZ(PI / 2);
-    addM(g, sock, M.darkBore, hHead * 1.16, 0, 0);
     return g;
   }
 
@@ -316,7 +313,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var g = new THREE.Group();
     var shape = new THREE.Shape();
     var nNotch = 12;
-    var nOuterPer = 4;
+    var nOuterPer = 2;
     var totalOuter = nNotch * nOuterPer;
     for (var o = 0; o < totalOuter; o++) {
       var a = (o / totalOuter) * PI2;
@@ -332,7 +329,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         shape.lineTo(pR[0], pR[1]);
       } else {
         var rOut = R_STAT_OUT;
-        if (mod === 2 && ((o / nOuterPer) | 0) % 3 === 0) rOut = R_STAT_OUT - 0.010;
+        if (((o / nOuterPer) | 0) % 3 === 0) rOut = R_STAT_OUT - 0.010;
         shape.lineTo(rOut * Math.cos(a), rOut * Math.sin(a));
       }
     }
@@ -357,10 +354,8 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         [rTip * Math.cos(aPrev), rTip * Math.sin(aPrev)],
         [rTip * Math.cos(aL), rTip * Math.sin(aL)],
         [rMouth * ca - hwOpen * tx, rMouth * sa - hwOpen * ty],
-        [0.584 * ca - hwSlot * tx, 0.584 * sa - hwSlot * ty],
         [rBack * ca - hwSlot * tx, rBack * sa - hwSlot * ty],
         [rBack * ca + hwSlot * tx, rBack * sa + hwSlot * ty],
-        [0.584 * ca + hwSlot * tx, 0.584 * sa + hwSlot * ty],
         [rMouth * ca + hwOpen * tx, rMouth * sa + hwOpen * ty],
         [rTip * Math.cos(aR), rTip * Math.sin(aR)]
       ];
@@ -377,24 +372,21 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     shape.holes.push(hole);
 
     var halfL = L_CORE * 0.5;
-    var geoFront = makeAxialExtrude(shape, -halfL + 0.016, -0.002);
-    var geoBack = makeAxialExtrude(shape, 0.002, halfL - 0.016);
-    addM(g, geoFront, M.steelCore);
-    addM(g, geoBack, M.steelCoreAlt);
+    addM(g, makeAxialExtrude(shape, -halfL + 0.016, halfL - 0.016), M.steelCore);
 
-    var midBand = makeHollowRingGeo(-0.002, 0.002, rBack + 0.002, R_STAT_OUT - 0.001, 36);
+    var midBand = makeHollowRingGeo(-0.004, 0.004, rBack + 0.002, R_STAT_OUT + 0.001, 20);
     addM(g, midBand, M.lamGroove);
 
-    var endCapL = makeHollowRingGeo(-halfL, -halfL + 0.016, rBack + 0.004, R_STAT_OUT - 0.002, 36, 0.006);
-    var endCapR = makeHollowRingGeo(halfL - 0.016, halfL, rBack + 0.004, R_STAT_OUT - 0.002, 36, 0.006);
+    var endCapL = makeHollowRingGeo(-halfL, -halfL + 0.016, rBack + 0.004, R_STAT_OUT - 0.002, 20, 0.006);
+    var endCapR = makeHollowRingGeo(halfL - 0.016, halfL, rBack + 0.004, R_STAT_OUT - 0.002, 20, 0.006);
     addM(g, endCapL, M.steelCoreAlt);
     addM(g, endCapR, M.steelCoreAlt);
 
-    var grooveGeo = new THREE.CylinderGeometry(R_STAT_OUT + 0.0008, R_STAT_OUT + 0.0008, 0.006, 36, 1, true);
+    var grooveGeo = new THREE.CylinderGeometry(R_STAT_OUT + 0.001, R_STAT_OUT + 0.001, 0.006, 20, 1, true);
     grooveGeo.rotateZ(PI / 2);
-    var nBands = 16;
+    var nBands = 8;
     for (var b = 0; b < nBands; b++) {
-      var bx = -halfL + 0.042 + (b / (nBands - 1)) * (L_CORE - 0.084);
+      var bx = -halfL + 0.060 + (b / (nBands - 1)) * (L_CORE - 0.120);
       addM(g, grooveGeo, M.lamGroove, bx, 0, 0);
     }
 
@@ -406,7 +398,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     }
 
     var toothClampGeo = new THREE.BoxGeometry(0.014, 0.022, 0.024);
-    for (var tc = 0; tc < N_SLOTS; tc += 2) {
+    for (var tc = 0; tc < N_SLOTS; tc += 4) {
       var ta = (tc + 0.5) * SLOT_PITCH;
       var pL = ptRad(-halfL + 0.007, 0.670, ta);
       var pR = ptRad(halfL - 0.007, 0.670, ta);
@@ -437,39 +429,19 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     uShape.closePath();
 
     var linerGeo = makeAxialExtrude(uShape, -0.475, 0.475);
-
-    var cuffShape = new THREE.Shape();
-    var cwO = hwO + 0.0022;
-    cuffShape.moveTo(rIn - 0.002, -cwO);
-    cuffShape.lineTo(rOut + 0.002, -cwO);
-    cuffShape.lineTo(rOut + 0.002, cwO);
-    cuffShape.lineTo(rIn - 0.002, cwO);
-    cuffShape.lineTo(rIn - 0.002, hwO);
-    cuffShape.lineTo(rOut, hwO);
-    cuffShape.lineTo(rOut, -hwO);
-    cuffShape.lineTo(rIn - 0.002, -hwO);
-    cuffShape.closePath();
-
-    var cuffGeoL = makeAxialExtrude(cuffShape, -0.476, -0.443);
-    var cuffGeoR = makeAxialExtrude(cuffShape, 0.443, 0.476);
-
     var wedgeGeo = new THREE.BoxGeometry(0.920, 0.005, 0.032);
-    var sepGeo = new THREE.BoxGeometry(0.916, 0.003, 0.029);
 
     for (var s = 0; s < N_SLOTS; s++) {
       var a = s * SLOT_PITCH;
       var slotG = new THREE.Group();
       slotG.rotation.x = a;
       addM(slotG, linerGeo, M.paper);
-      addM(slotG, cuffGeoL, M.paper);
-      addM(slotG, cuffGeoR, M.paper);
       addM(slotG, wedgeGeo, M.wedge, 0, 0, -0.5865);
-      addM(slotG, sepGeo, M.wedge, 0, 0, -0.6735);
       g.add(slotG);
     }
 
-    var cuffRingL = makeHollowRingGeo(-0.464, -0.454, 0.586, 0.592, 36);
-    var cuffRingR = makeHollowRingGeo(0.454, 0.464, 0.586, 0.592, 36);
+    var cuffRingL = makeHollowRingGeo(-0.472, -0.448, 0.585, 0.596, 20);
+    var cuffRingR = makeHollowRingGeo(0.448, 0.472, 0.585, 0.596, 20);
     addM(g, cuffRingL, M.wedge);
     addM(g, cuffRingR, M.wedge);
     return g;
@@ -486,7 +458,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       pts.push(ptRad(0.510, rA, 0));
       pts.push(ptRad(-0.455, rA, 0));
       var curve = new HairpinCrownCurve(rA, rB, spanAng, -0.455, xPeak);
-      var nCrown = 8;
+      var nCrown = 6;
       for (var i = 1; i < nCrown; i++) {
         pts.push(curve.getPoint(i / nCrown));
       }
@@ -504,21 +476,21 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       addM(g, pinOuterGeo, M.cuEnamelB, 0, 0, 0, a, 0, 0);
     }
 
-    var laceIn = new THREE.TorusGeometry(0.590, 0.007, 8, 36);
+    var laceIn = new THREE.TorusGeometry(0.590, 0.007, 6, 20);
     laceIn.rotateY(PI / 2);
-    var laceOut = new THREE.TorusGeometry(0.758, 0.007, 8, 36);
+    var laceOut = new THREE.TorusGeometry(0.758, 0.007, 6, 20);
     laceOut.rotateY(PI / 2);
     addM(g, laceIn, M.lacing, -0.565, 0, 0);
     addM(g, laceOut, M.lacing, -0.575, 0, 0);
 
     var clipGeo = new THREE.BoxGeometry(0.020, 0.012, 0.172);
-    for (var c = 0; c < 12; c++) {
-      var ca = (c / 12) * PI2 + SLOT_PITCH * 0.5;
+    for (var c = 0; c < 8; c++) {
+      var ca = (c / 8) * PI2 + SLOT_PITCH * 0.5;
       var cp = ptRad(-0.570, 0.674, ca);
       addM(g, clipGeo, M.lacing, cp.x, cp.y, cp.z, ca, 0, 0);
     }
 
-    var crownSep = makeHollowRingGeo(-0.625, -0.530, 0.671, 0.676, 36);
+    var crownSep = makeHollowRingGeo(-0.625, -0.530, 0.671, 0.676, 20);
     addM(g, crownSep, M.wedge);
     return g;
   }
@@ -532,9 +504,9 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var rPairOut = (LAYER_R[2] + LAYER_R[3]) * 0.5;
 
     function makeLegGeo(r0, r1, twistAng) {
-      var curve = new TwistLegCurve(r0, r1, twistAng, 0.510, 0.752);
+      var curve = new TwistLegCurve(r0, r1, twistAng, 0.510, 0.754);
       var pts = [];
-      var segs = 4;
+      var segs = 3;
       for (var i = 0; i <= segs; i++) {
         pts.push(curve.getPoint(i / segs));
       }
@@ -554,11 +526,10 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       addM(g, legGeo3, M.cuEnamelB, 0, 0, 0, a, 0, 0);
     }
 
-    var beadGeo = new THREE.SphereGeometry(0.020, 8, 5);
+    var beadGeo = new THREE.SphereGeometry(0.020, 6, 4);
     beadGeo.scale(1.25, 0.80, 1.38);
 
     var collarGeo = new THREE.BoxGeometry(0.056, 0.032, 0.062);
-    var tipStubGeo = new THREE.BoxGeometry(0.014, 0.026, 0.052);
 
     for (var k = 0; k < N_SLOTS; k++) {
       var ak = (k + 3) * SLOT_PITCH;
@@ -567,26 +538,21 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       addM(g, collarGeo, M.epoxyCoat, pInCol.x, pInCol.y, pInCol.z, ak, 0, 0);
       addM(g, collarGeo, M.epoxyCoat, pOutCol.x, pOutCol.y, pOutCol.z, ak, 0, 0);
 
-      var pInSt = ptRad(0.752, rPairIn, ak);
-      var pOutSt = ptRad(0.752, rPairOut, ak);
-      addM(g, tipStubGeo, M.cuBright, pInSt.x, pInSt.y, pInSt.z, ak, 0, 0);
-      addM(g, tipStubGeo, M.cuBright, pOutSt.x, pOutSt.y, pOutSt.z, ak, 0, 0);
-
-      var pInB = ptRad(0.766, rPairIn, ak);
-      var pOutB = ptRad(0.766, rPairOut, ak);
+      var pInB = ptRad(0.764, rPairIn, ak);
+      var pOutB = ptRad(0.764, rPairOut, ak);
       addM(g, beadGeo, M.cuBright, pInB.x, pInB.y, pInB.z, ak, 0, 0);
       addM(g, beadGeo, M.cuBright, pOutB.x, pOutB.y, pOutB.z, ak, 0, 0);
     }
 
-    var barIn = makeHollowRingGeo(0.675, 0.756, 0.590, 0.598, 36, 0.003);
-    var barMid = makeHollowRingGeo(0.668, 0.764, 0.669, 0.678, 36, 0.003);
-    var barOut = makeHollowRingGeo(0.675, 0.756, 0.752, 0.760, 36, 0.003);
+    var barIn = makeHollowRingGeo(0.675, 0.756, 0.590, 0.598, 20);
+    var barMid = makeHollowRingGeo(0.668, 0.764, 0.669, 0.678, 20);
+    var barOut = makeHollowRingGeo(0.675, 0.756, 0.752, 0.760, 20);
     addM(g, barIn, M.epoxyRing);
     addM(g, barMid, M.epoxyCoat);
     addM(g, barOut, M.epoxyRing);
 
-    var resinRimIn = makeHollowRingGeo(0.692, 0.742, 0.600, 0.666, 36);
-    var resinRimOut = makeHollowRingGeo(0.692, 0.742, 0.680, 0.750, 36);
+    var resinRimIn = makeHollowRingGeo(0.692, 0.742, 0.600, 0.666, 20);
+    var resinRimOut = makeHollowRingGeo(0.692, 0.742, 0.680, 0.750, 20);
     addM(g, resinRimIn, M.epoxyCoat);
     addM(g, resinRimOut, M.epoxyCoat);
     return g;
@@ -599,19 +565,19 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       [0.958, 0.656], [0.812, 0.656], [0.806, 0.662], [0.806, 0.812],
       [0.812, 0.818]
     ];
-    addM(g, makeAxialLathe(carrierProf, 36), M.polyDark);
+    addM(g, makeAxialLathe(carrierProf, 20), M.polyDark);
 
     var wallR = [0.694, 0.734, 0.774];
     for (var w = 0; w < wallR.length; w++) {
-      var sepRing = makeHollowRingGeo(0.958, 0.986, wallR[w] - 0.005, wallR[w] + 0.005, 36);
+      var sepRing = makeHollowRingGeo(0.958, 0.986, wallR[w] - 0.005, wallR[w] + 0.005, 20);
       addM(g, sepRing, M.polyDark);
     }
-    addM(g, makeHollowRingGeo(0.958, 0.986, 0.656, 0.664, 36), M.polyDark);
-    addM(g, makeHollowRingGeo(0.958, 0.986, 0.810, 0.818, 36), M.polyDark);
+    addM(g, makeHollowRingGeo(0.958, 0.986, 0.656, 0.664, 20), M.polyDark);
+    addM(g, makeHollowRingGeo(0.958, 0.986, 0.810, 0.818, 20), M.polyDark);
 
     var ribGeo = new THREE.BoxGeometry(0.028, 0.016, 0.156);
-    for (var r = 0; r < 12; r++) {
-      var ra = (r / 12) * PI2;
+    for (var r = 0; r < 8; r++) {
+      var ra = (r / 8) * PI2;
       var rp = ptRad(0.822, 0.737, ra);
       addM(g, ribGeo, M.polyDark, rp.x, rp.y, rp.z, ra, 0, 0);
     }
@@ -625,8 +591,8 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var tabHole = new THREE.Path();
     tabHole.absarc(0.882, 0, 0.014, 0, PI2, true);
     tabShape.holes.push(tabHole);
-    var tabGeo = makeAxialExtrude(tabShape, 0.840, 0.892, { t: 0.004, s: 0.004, n: 1 });
-    var bushGeo = makeHollowRingGeo(0.838, 0.894, 0.012, 0.018, 12);
+    var tabGeo = makeAxialExtrude(tabShape, 0.840, 0.892, null, 6);
+    var bushGeo = makeHollowRingGeo(0.838, 0.894, 0.012, 0.018, 8);
     var tabAngles = [0.35, 2.79, 3.65, 5.75];
     for (var tb = 0; tb < tabAngles.length; tb++) {
       var ta = tabAngles[tb];
@@ -636,10 +602,10 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     }
 
     var busSpecs = [
-      { r: 0.678, a0: -0.45, a1: 4.35, segs: 28 },
-      { r: 0.714, a0: 0.55, a1: 4.95, segs: 26 },
-      { r: 0.754, a0: 1.05, a1: 5.50, segs: 26 },
-      { r: 0.792, a0: 0.25, a1: 5.95, segs: 30 }
+      { r: 0.678, a0: -0.45, a1: 4.35, segs: 16 },
+      { r: 0.714, a0: 0.55, a1: 4.95, segs: 16 },
+      { r: 0.754, a0: 1.05, a1: 5.50, segs: 16 },
+      { r: 0.792, a0: 0.25, a1: 5.95, segs: 18 }
     ];
     for (var b = 0; b < busSpecs.length; b++) {
       var sp = busSpecs[b];
@@ -683,15 +649,15 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     lugHole.absarc(0, 0.032, 0.017, 0, PI2, true);
     lugShape.holes.push(lugHole);
     var lugGeo = new THREE.ExtrudeGeometry(lugShape, {
-      depth: 0.020, bevelEnabled: true, bevelThickness: 0.002, bevelSize: 0.002, bevelSegments: 1, curveSegments: 10
+      depth: 0.020, bevelEnabled: false, curveSegments: 6
     });
     lugGeo.rotateY(PI / 2);
 
-    var studCyl = new THREE.CylinderGeometry(0.014, 0.014, 0.055, 10);
+    var studCyl = new THREE.CylinderGeometry(0.014, 0.014, 0.055, 8);
     studCyl.rotateZ(PI / 2);
     var nutHex = new THREE.CylinderGeometry(0.026, 0.026, 0.018, 6);
     nutHex.rotateZ(PI / 2);
-    var washCyl = new THREE.CylinderGeometry(0.030, 0.030, 0.005, 12);
+    var washCyl = new THREE.CylinderGeometry(0.030, 0.030, 0.005, 8);
     washCyl.rotateZ(PI / 2);
 
     for (var p = 0; p < 3; p++) {
@@ -758,22 +724,22 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       [0.532, rIn], [-0.532, rIn], [-0.540, rIn + 0.008],
       [-0.540, rLand - 0.008], [-0.532, rLand]
     ];
-    addM(barrel, makeAxialLathe(barrelProf, 36), M.aluCast);
+    addM(barrel, makeAxialLathe(barrelProf, 24), M.aluCast);
 
-    var landFaceL = makeHollowRingGeo(-0.540, -0.520, rIn + 0.004, rLand - 0.002, 36);
-    var landFaceR = makeHollowRingGeo(0.520, 0.540, rIn + 0.004, rLand - 0.002, 36);
+    var landFaceL = makeHollowRingGeo(-0.540, -0.520, rIn + 0.004, rLand - 0.002, 24);
+    var landFaceR = makeHollowRingGeo(0.520, 0.540, rIn + 0.004, rLand - 0.002, 24);
     addM(barrel, landFaceL, M.aluMach);
     addM(barrel, landFaceR, M.aluMach);
 
     var helix = new HelixCurve(-0.395, 0.395, 0.966, 6.0, 0);
     var hPts = [];
-    var hSegs = 144;
+    var hSegs = 72;
     for (var i = 0; i <= hSegs; i++) {
       hPts.push(helix.getPoint(i / hSegs));
     }
     addM(barrel, makeRectSweep(hPts, 0.026, 0.078, false), M.aluMach);
 
-    var oringGeo = new THREE.TorusGeometry(1.006, 0.013, 8, 32);
+    var oringGeo = new THREE.TorusGeometry(1.006, 0.013, 6, 20);
     oringGeo.rotateY(PI / 2);
     var oringX = [-0.496, -0.454, 0.454, 0.496];
     for (var o = 0; o < oringX.length; o++) {
@@ -793,16 +759,16 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     pHoleR.absarc(0.062, 0, 0.014, 0, PI2, true);
     portShape.holes.push(pHoleL, pHoleR);
     var portFlangeGeo = new THREE.ExtrudeGeometry(portShape, {
-      depth: 0.028, bevelEnabled: true, bevelThickness: 0.003, bevelSize: 0.003, bevelSegments: 1, curveSegments: 10
+      depth: 0.028, bevelEnabled: false, curveSegments: 6
     });
 
-    var portNeckGeo = new THREE.CylinderGeometry(0.056, 0.066, 0.145, 14);
+    var portNeckGeo = new THREE.CylinderGeometry(0.056, 0.066, 0.145, 12);
     portNeckGeo.rotateX(PI / 2);
-    var portTipGeo = new THREE.CylinderGeometry(0.048, 0.054, 0.065, 14);
+    var portTipGeo = new THREE.CylinderGeometry(0.048, 0.054, 0.065, 12);
     portTipGeo.rotateX(PI / 2);
-    var portBoreGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.080, 12);
+    var portBoreGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.080, 8);
     portBoreGeo.rotateX(PI / 2);
-    var portBeadGeo = new THREE.TorusGeometry(0.052, 0.007, 8, 16);
+    var portBeadGeo = new THREE.TorusGeometry(0.052, 0.007, 6, 12);
     var pBoltProto = makeBoltGroup(0.016, 0.018, 0.022, M.fastener);
 
     var portXs = [-0.30, 0.30];
@@ -833,27 +799,27 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var lugHole = new THREE.Path();
     lugHole.absarc(1.092, 0, 0.022, 0, PI2, true);
     lugShape.holes.push(lugHole);
-    var lugGeoL = makeAxialExtrude(lugShape, -0.534, -0.434, { t: 0.005, s: 0.004, n: 1 });
-    var lugGeoR = makeAxialExtrude(lugShape, 0.434, 0.534, { t: 0.005, s: 0.004, n: 1 });
+    var lugGeoL = makeAxialExtrude(lugShape, -0.534, -0.434, null, 6);
+    var lugGeoR = makeAxialExtrude(lugShape, 0.434, 0.534, null, 6);
     var lugAngles = [PI * 0.25, PI * 0.75, PI * 1.25, PI * 1.75];
     for (var la = 0; la < lugAngles.length; la++) {
       addM(barrel, lugGeoL, M.aluCast, 0, 0, 0, lugAngles[la], 0, 0);
       addM(barrel, lugGeoR, M.aluCast, 0, 0, 0, lugAngles[la], 0, 0);
     }
 
-    var oilPipeGeo = new THREE.CylinderGeometry(0.024, 0.024, 1.06, 12);
+    var oilPipeGeo = new THREE.CylinderGeometry(0.024, 0.024, 1.06, 8);
     oilPipeGeo.rotateZ(PI / 2);
     addM(barrel, oilPipeGeo, M.aluMach, 0, 0, -1.045);
 
-    var oilFeedBoss = new THREE.CylinderGeometry(0.038, 0.044, 0.120, 12);
+    var oilFeedBoss = new THREE.CylinderGeometry(0.038, 0.044, 0.120, 8);
     oilFeedBoss.rotateX(PI / 2);
     addM(barrel, oilFeedBoss, M.brass, 0, 0, -1.090);
-    var oilFeedBore = new THREE.CylinderGeometry(0.022, 0.022, 0.060, 10);
+    var oilFeedBore = new THREE.CylinderGeometry(0.022, 0.022, 0.060, 8);
     oilFeedBore.rotateX(PI / 2);
     addM(barrel, oilFeedBore, M.darkBore, 0, 0, -1.128);
 
     var clampGeo = new THREE.BoxGeometry(0.044, 0.072, 0.078);
-    var banjoCyl = new THREE.CylinderGeometry(0.036, 0.036, 0.046, 12);
+    var banjoCyl = new THREE.CylinderGeometry(0.036, 0.036, 0.046, 8);
     var clampX = [-0.48, -0.18, 0.18, 0.48];
     for (var cl = 0; cl < clampX.length; cl++) {
       addM(barrel, clampGeo, M.aluCast, clampX[cl], 0, -1.028);
@@ -861,7 +827,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     addM(barrel, banjoCyl, M.brass, -0.515, 0, -1.045, PI / 2, 0, 0);
     addM(barrel, banjoCyl, M.brass, 0.515, 0, -1.045, PI / 2, 0, 0);
 
-    var sensCyl = new THREE.CylinderGeometry(0.024, 0.028, 0.090, 10);
+    var sensCyl = new THREE.CylinderGeometry(0.024, 0.028, 0.090, 8);
     var spPos = ptRad(-0.475, 1.042, PI * 0.62);
     addM(barrel, sensCyl, M.brass, spPos.x, spPos.y, spPos.z, PI * 0.62 - PI / 2, 0, 0);
 
@@ -869,28 +835,23 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       var sg = new THREE.Group();
       var x0 = xCenter - 0.040;
       var x1 = xCenter + 0.040;
-      var ringGeo = makeHollowRingGeo(x0, x1, 0.792, 0.884, 32, 0.008);
+      var ringGeo = makeHollowRingGeo(x0, x1, 0.792, 0.884, 20, 0.008);
       addM(sg, ringGeo, M.aluMach);
 
-      var ribRing = makeHollowRingGeo(xCenter - 0.012, xCenter + 0.012, 0.882, 0.900, 32, 0.003);
+      var ribRing = makeHollowRingGeo(xCenter - 0.012, xCenter + 0.012, 0.882, 0.900, 20);
       addM(sg, ribRing, M.aluCast);
 
-      var nozBody = new THREE.CylinderGeometry(0.011, 0.016, 0.032, 8);
-      var nozTip = new THREE.CylinderGeometry(0.006, 0.006, 0.010, 8);
-      var nozHex = new THREE.CylinderGeometry(0.019, 0.019, 0.012, 6);
-      var nNoz = 12;
+      var nozBody = new THREE.CylinderGeometry(0.011, 0.018, 0.036, 6);
+      var nozTip = new THREE.CylinderGeometry(0.006, 0.006, 0.010, 6);
+      var nNoz = 8;
       for (var n = 0; n < nNoz; n++) {
         var na = (n / nNoz) * PI2 + PI / nNoz;
         var ng = new THREE.Group();
         ng.rotation.x = na;
         var nb = new THREE.Mesh(nozBody, M.brass);
-        nb.position.set(xCenter, 0, -0.782);
+        nb.position.set(xCenter, 0, -0.784);
         nb.rotation.x = PI / 2;
         ng.add(nb);
-        var nh = new THREE.Mesh(nozHex, M.brass);
-        nh.position.set(xCenter, 0, -0.796);
-        nh.rotation.x = PI / 2;
-        ng.add(nh);
         var nt = new THREE.Mesh(nozTip, M.darkBore);
         nt.position.set(xCenter, 0, -0.764);
         nt.rotation.x = PI / 2;
@@ -904,7 +865,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       earShape.absarc(0.946, 0, 0.026, -PI / 2, PI / 2, false);
       earShape.lineTo(0.876, 0.034);
       earShape.closePath();
-      var earGeo = makeAxialExtrude(earShape, xCenter - 0.020, xCenter + 0.020, { t: 0.003, s: 0.003, n: 1 });
+      var earGeo = makeAxialExtrude(earShape, xCenter - 0.020, xCenter + 0.020, null, 6);
       var boltS = makeBoltGroup(0.015, 0.018, 0.020, M.fastener);
       var earAngles = [PI * 0.25, PI * 0.75, PI * 1.25, PI * 1.75];
       for (var e = 0; e < earAngles.length; e++) {
@@ -917,10 +878,10 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         sg.add(eb);
       }
 
-      var unionNeck = new THREE.CylinderGeometry(0.026, 0.030, 0.160, 10);
+      var unionNeck = new THREE.CylinderGeometry(0.026, 0.030, 0.160, 8);
       unionNeck.rotateX(PI / 2);
       addM(sg, unionNeck, M.aluMach, xCenter, 0, -0.960);
-      var unionHead = new THREE.CylinderGeometry(0.036, 0.036, 0.044, 12);
+      var unionHead = new THREE.CylinderGeometry(0.036, 0.036, 0.044, 8);
       unionHead.rotateZ(PI / 2);
       addM(sg, unionHead, M.brass, xCenter, 0, -1.045);
       var unionBolt = makeBoltGroup(0.020, 0.022, 0.028, M.brass);
@@ -948,7 +909,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
 
     function makeSegShape(skew) {
       var sh = new THREE.Shape();
-      var nOut = 64;
+      var nOut = 48;
       for (var i = 0; i < nOut; i++) {
         var a = (i / nOut) * PI2;
         var rel = ((a - skew) % POLE_PITCH + POLE_PITCH) % POLE_PITCH;
@@ -967,8 +928,16 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
 
       for (var c = 0; c < N_POLES; c++) {
         var ca = c * POLE_PITCH + skew;
+        var cx = coolR * Math.cos(ca), cy = coolR * Math.sin(ca);
         var ch = new THREE.Path();
-        ch.absarc(coolR * Math.cos(ca), coolR * Math.sin(ca), coolRad, 0, PI2, true);
+        for (var q = 0; q < 8; q++) {
+          var qa = -(q / 8) * PI2;
+          var qx = cx + coolRad * Math.cos(qa);
+          var qy = cy + coolRad * Math.sin(qa);
+          if (q === 0) ch.moveTo(qx, qy);
+          else ch.lineTo(qx, qy);
+        }
+        ch.closePath();
         sh.holes.push(ch);
       }
 
@@ -982,12 +951,10 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
           var nv = cA;
           var vc = side * vC;
           var localPts = [
-            [-halfLp, -halfTp * 0.72],
-            [halfLp, -halfTp * 0.72],
-            [halfLp + 0.008, 0],
-            [halfLp, halfTp * 0.85],
-            [-halfLp, halfTp * 0.85],
-            [-halfLp - 0.007, 0]
+            [-halfLp - 0.004, -halfTp * 0.80],
+            [halfLp + 0.005, -halfTp * 0.80],
+            [halfLp + 0.005, halfTp * 0.88],
+            [-halfLp - 0.004, halfTp * 0.88]
           ];
           var ph = new THREE.Path();
           if (side < 0) localPts.reverse();
@@ -1011,24 +978,24 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     for (var s = 0; s < 4; s++) {
       var x0 = SEG_X[s] - SEG_LEN * 0.5;
       var x1 = SEG_X[s] + SEG_LEN * 0.5;
-      var segGeo = makeAxialExtrude(makeSegShape(SKEW_ANGLES[s]), x0, x1);
+      var segGeo = makeAxialExtrude(makeSegShape(SKEW_ANGLES[s]), x0, x1, null, 8);
       addM(g, segGeo, (s % 2 === 0) ? M.steelCore : M.steelCoreAlt);
     }
 
-    var spRingGeo = makeHollowRingGeo(-0.002, 0.002, R_ROT_IN + 0.015, R_ROT_OUT - 0.006, 32);
+    var spRingGeo = makeHollowRingGeo(-0.002, 0.002, R_ROT_IN + 0.015, R_ROT_OUT - 0.006, 20);
     var spX = [-0.211, 0.0, 0.211];
     for (var sr = 0; sr < spX.length; sr++) {
       addM(g, spRingGeo, M.lamGroove, spX[sr], 0, 0);
     }
 
-    var lamRingGeo = new THREE.CylinderGeometry(R_ROT_OUT + 0.0007, R_ROT_OUT + 0.0007, 0.005, 36, 1, true);
+    var lamRingGeo = new THREE.CylinderGeometry(R_ROT_OUT + 0.0007, R_ROT_OUT + 0.0007, 0.005, 24, 1, true);
     lamRingGeo.rotateZ(PI / 2);
-    for (var lr = 0; lr < 12; lr++) {
-      var lx = -0.390 + (lr / 11) * 0.780;
+    for (var lr = 0; lr < 8; lr++) {
+      var lx = -0.370 + (lr / 7) * 0.740;
       addM(g, lamRingGeo, M.lamGroove, lx, 0, 0);
     }
 
-    var rodGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.836, 8);
+    var rodGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.836, 6);
     rodGeo.rotateZ(PI / 2);
     for (var tr = 0; tr < N_POLES; tr++) {
       var ta = tr * POLE_PITCH;
@@ -1047,20 +1014,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var halfT = 0.0145;
     var magLen = SEG_LEN - 0.006;
 
-    var barShape = new THREE.Shape();
-    var c = 0.003;
-    barShape.moveTo(-halfL + c, -halfT);
-    barShape.lineTo(halfL - c, -halfT);
-    barShape.lineTo(halfL, -halfT + c);
-    barShape.lineTo(halfL, halfT - c);
-    barShape.lineTo(halfL - c, halfT);
-    barShape.lineTo(-halfL + c, halfT);
-    barShape.lineTo(-halfL, halfT - c);
-    barShape.lineTo(-halfL, -halfT + c);
-    barShape.closePath();
-
-    var barGeo = makeAxialExtrude(barShape, -magLen * 0.5, magLen * 0.5, { t: 0.003, s: 0.002, n: 1 });
-
+    var barGeo = new THREE.BoxGeometry(magLen, halfT * 2, halfL * 2);
     var wedgeGeo = new THREE.BoxGeometry(magLen - 0.010, 0.014, 0.009);
 
     for (var s = 0; s < 4; s++) {
@@ -1080,7 +1034,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
 
           addM(g, barGeo, poleMat, sx, worldY, worldZ, worldRotX, 0, 0);
 
-          var uTip = uC + side * 0.0 * 0 + 0.070 * Math.cos(alpha);
+          var uTip = uC + 0.070 * Math.cos(alpha);
           var vTip = vc + side * 0.070 * Math.sin(alpha);
           var wty = uTip * sp + vTip * cp;
           var wtz = -(uTip * cp - vTip * sp);
@@ -1103,17 +1057,17 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       var discSh = new THREE.Shape();
       discSh.absarc(0, 0, 0.534, 0, PI2, false);
       discSh.holes.push(makeKeywayHolePath(R_ROT_IN, 0.048, 0.022, 0));
-      var discGeo = makeAxialExtrude(discSh, xMin, xMax, { t: 0.005, s: 0.005, n: 1 });
+      var discGeo = makeAxialExtrude(discSh, xMin, xMax, null, 10);
       addM(g, discGeo, M.aluMach);
 
       var rimX0 = sideSign < 0 ? xMin - 0.008 : xMax - 0.016;
       var rimX1 = sideSign < 0 ? xMin + 0.016 : xMax + 0.008;
-      var rimGeo = makeHollowRingGeo(rimX0, rimX1, 0.468, 0.530, 32, 0.005);
+      var rimGeo = makeHollowRingGeo(rimX0, rimX1, 0.468, 0.530, 20, 0.005);
       addM(g, rimGeo, M.aluCast);
 
       var hubX0 = sideSign < 0 ? xMin - 0.012 : xMax - 0.014;
       var hubX1 = sideSign < 0 ? xMin + 0.014 : xMax + 0.012;
-      var hubGeo = makeHollowRingGeo(hubX0, hubX1, 0.252, 0.305, 24, 0.004);
+      var hubGeo = makeHollowRingGeo(hubX0, hubX1, 0.252, 0.305, 16);
       addM(g, hubGeo, M.aluMach);
 
       var vaneGeo = new THREE.BoxGeometry(0.016, 0.018, 0.165);
@@ -1131,9 +1085,9 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         g.add(bt);
       }
 
-      var plugGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.014, 10);
+      var plugGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.014, 6);
       plugGeo.rotateZ(PI / 2);
-      var drillGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.010, 10);
+      var drillGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.010, 6);
       drillGeo.rotateZ(PI / 2);
 
       var plugAngs = sideSign < 0 ? [0.22, 0.56, 0.90] : [2.40, 2.74, 3.08, 3.42];
@@ -1147,7 +1101,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         addM(g, drillGeo, M.darkBore, dp.x, dp.y, dp.z);
       }
 
-      var weirGeo = makeHollowRingGeo(xMid - 0.022, xMid + 0.022, 0.232, 0.250, 24);
+      var weirGeo = makeHollowRingGeo(xMid - 0.022, xMid + 0.022, 0.232, 0.250, 16);
       addM(g, weirGeo, M.fastener);
       return g;
     }
@@ -1171,21 +1125,18 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       [-1.088, R_BORE], [-1.100, R_BORE + 0.010],
       [-1.100, 0.124], [-1.092, 0.136]
     ];
-    addM(g, makeAxialLathe(prof, 28), M.shaftSteel);
+    addM(g, makeAxialLathe(prof, 16), M.shaftSteel);
 
-    var boreWall = new THREE.CylinderGeometry(R_BORE - 0.001, R_BORE - 0.001, 2.08, 16, 1, true);
+    var boreWall = new THREE.CylinderGeometry(R_BORE - 0.001, R_BORE - 0.001, 2.08, 12, 1, true);
     boreWall.rotateZ(PI / 2);
     addM(g, boreWall, M.darkBore, -0.025, 0, 0);
 
-    var nSpline = 16;
-    var toothGeo = new THREE.BoxGeometry(0.240, 0.013, 0.022);
-    var tipCham = new THREE.BoxGeometry(0.014, 0.010, 0.014);
+    var nSpline = 12;
+    var toothGeo = new THREE.BoxGeometry(0.244, 0.014, 0.024);
     for (var t = 0; t < nSpline; t++) {
       var ta = (t / nSpline) * PI2;
-      var tp = ptRad(-0.966, 0.146, ta);
+      var tp = ptRad(-0.968, 0.146, ta);
       addM(g, toothGeo, M.shaftSteel, tp.x, tp.y, tp.z, ta, 0, 0);
-      var tc = ptRad(-1.090, 0.142, ta);
-      addM(g, tipCham, M.shaftSteel, tc.x, tc.y, tc.z, ta, 0, 0);
     }
 
     var keyGeo = new THREE.BoxGeometry(0.960, 0.024, 0.042);
@@ -1193,15 +1144,15 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var resKeyGeo = new THREE.BoxGeometry(0.115, 0.014, 0.022);
     addM(g, resKeyGeo, M.fastener, 0.895, 0.147, 0);
 
-    var clipDE = new THREE.TorusGeometry(0.184, 0.009, 8, 20, PI * 1.82);
+    var clipDE = new THREE.TorusGeometry(0.184, 0.009, 6, 16, PI * 1.82);
     clipDE.rotateY(PI / 2);
     addM(g, clipDE, M.fastener, -0.812, 0, 0);
-    var clipNDE = new THREE.TorusGeometry(0.176, 0.009, 8, 20, PI * 1.82);
+    var clipNDE = new THREE.TorusGeometry(0.176, 0.009, 6, 16, PI * 1.82);
     clipNDE.rotateY(PI / 2);
     addM(g, clipNDE, M.fastener, 0.808, 0, 0);
 
-    var holeRimGeo = new THREE.CylinderGeometry(0.020, 0.024, 0.010, 10);
-    var holeBoreGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.020, 10);
+    var holeRimGeo = new THREE.CylinderGeometry(0.020, 0.024, 0.010, 8);
+    var holeBoreGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.020, 8);
 
     function addOilRing(xPos, rSurf, count, offsetAng) {
       for (var i = 0; i < count; i++) {
@@ -1220,19 +1171,19 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       }
     }
 
-    addOilRing(-0.562, 0.212, 6, 0);
-    addOilRing(0.562, 0.208, 6, PI / 6);
+    addOilRing(-0.562, 0.212, 4, 0);
+    addOilRing(0.562, 0.208, 4, PI / 4);
     addOilRing(0.0, 0.226, 4, PI / 4);
 
-    var baffleInL = makeHollowRingGeo(-0.98, -0.92, 0.055, R_BORE - 0.002, 16);
-    var baffleInR = makeHollowRingGeo(0.90, 0.96, 0.055, R_BORE - 0.002, 16);
+    var baffleInL = makeHollowRingGeo(-0.98, -0.92, 0.055, R_BORE - 0.002, 12);
+    var baffleInR = makeHollowRingGeo(0.90, 0.96, 0.055, R_BORE - 0.002, 12);
     addM(g, baffleInL, M.brass);
     addM(g, baffleInR, M.brass);
 
     var nutSh = new THREE.Shape();
     var rNut = 0.172;
     var nNotch = 4;
-    var segNut = 32;
+    var segNut = 16;
     for (var k = 0; k < segNut; k++) {
       var na = (k / segNut) * PI2;
       var inNotch = (k % (segNut / nNotch)) === 0;
@@ -1245,9 +1196,9 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     var nutHole = new THREE.Path();
     nutHole.absarc(0, 0, 0.130, 0, PI2, true);
     nutSh.holes.push(nutHole);
-    addM(g, makeAxialExtrude(nutSh, 0.990, 1.034, { t: 0.004, s: 0.003, n: 1 }), M.fastener);
+    addM(g, makeAxialExtrude(nutSh, 0.990, 1.034, null, 8), M.fastener);
 
-    var lockWash = makeHollowRingGeo(0.978, 0.988, 0.134, 0.178, 20, 0.002);
+    var lockWash = makeHollowRingGeo(0.978, 0.988, 0.134, 0.178, 16);
     addM(g, lockWash, M.aluMach);
     return g;
   }
@@ -1279,7 +1230,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         [xMid - hw, rInRace - c],
         [xMid - hw + c, rInRace]
       ];
-      addM(g, makeAxialLathe(inProf, 24), M.bearRace);
+      addM(g, makeAxialLathe(inProf, 16), M.bearRace);
 
       var outProf = [
         [xMid - hw + c, rOut],
@@ -1297,9 +1248,9 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
         [xMid - hw, rOut - c],
         [xMid - hw + c, rOut]
       ];
-      addM(g, makeAxialLathe(outProf, 24), M.bearRace);
+      addM(g, makeAxialLathe(outProf, 16), M.bearRace);
 
-      var ballGeo = new THREE.SphereGeometry(rBall, 10, 8);
+      var ballGeo = new THREE.SphereGeometry(rBall, 10, 6);
       var rivGeo = new THREE.CylinderGeometry(0.005, 0.005, width * 0.42, 6);
       rivGeo.rotateZ(PI / 2);
 
@@ -1315,28 +1266,28 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
 
       var cA = new CageWaveCurve(xMid - rBall * 0.52, rPitch, nBalls, rBall * 0.34, 0.003, 0);
       var cB = new CageWaveCurve(xMid + rBall * 0.52, rPitch, nBalls, -rBall * 0.34, 0.003, 0);
-      var cageGeoA = new THREE.TubeGeometry(cA, 32, 0.0075, 6, true);
-      var cageGeoB = new THREE.TubeGeometry(cB, 32, 0.0075, 6, true);
+      var cageGeoA = new THREE.TubeGeometry(cA, 20, 0.0075, 6, true);
+      var cageGeoB = new THREE.TubeGeometry(cB, 20, 0.0075, 6, true);
       addM(g, cageGeoA, M.brass);
       addM(g, cageGeoB, M.brass);
 
-      var sealLipL = makeHollowRingGeo(xMid - hw + 0.006, xMid - hw + 0.014, rOutRace - 0.008, rOutRace + 0.004, 24);
-      var sealLipR = makeHollowRingGeo(xMid + hw - 0.014, xMid + hw - 0.006, rOutRace - 0.008, rOutRace + 0.004, 24);
+      var sealLipL = makeHollowRingGeo(xMid - hw + 0.006, xMid - hw + 0.014, rOutRace - 0.008, rOutRace + 0.004, 16);
+      var sealLipR = makeHollowRingGeo(xMid + hw - 0.014, xMid + hw - 0.006, rOutRace - 0.008, rOutRace + 0.004, 16);
       addM(g, sealLipL, M.rubber);
       addM(g, sealLipR, M.rubber);
       return g;
     }
 
     return {
-      deBearing: makeBearing(-0.73, 0.18, 0.188, 0.372, 10),
-      ndeBearing: makeBearing(0.72, 0.16, 0.180, 0.352, 10)
+      deBearing: makeBearing(-0.73, 0.18, 0.188, 0.372, 8),
+      ndeBearing: makeBearing(0.72, 0.16, 0.180, 0.352, 8)
     };
   }
 
   function buildResolver() {
     var rotG = new THREE.Group();
     var rShape = new THREE.Shape();
-    var nLobePts = 48;
+    var nLobePts = 32;
     for (var i = 0; i < nLobePts; i++) {
       var a = (i / nLobePts) * PI2;
       var r = 0.215 + 0.036 * Math.cos(4 * a);
@@ -1347,14 +1298,14 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     rShape.closePath();
     rShape.holes.push(makeKeywayHolePath(0.144, 0.026, 0.012, 0));
 
-    addM(rotG, makeAxialExtrude(rShape, 0.848, 0.942), M.steelCore);
+    addM(rotG, makeAxialExtrude(rShape, 0.848, 0.942, null, 8), M.steelCore);
 
-    var hubL = makeHollowRingGeo(0.838, 0.852, 0.144, 0.178, 20, 0.003);
-    var hubR = makeHollowRingGeo(0.938, 0.952, 0.144, 0.178, 20, 0.003);
+    var hubL = makeHollowRingGeo(0.838, 0.852, 0.144, 0.178, 16);
+    var hubR = makeHollowRingGeo(0.938, 0.952, 0.144, 0.178, 16);
     addM(rotG, hubL, M.aluMach);
     addM(rotG, hubR, M.aluMach);
 
-    var rGroove = new THREE.CylinderGeometry(0.180, 0.180, 0.004, 24, 1, true);
+    var rGroove = new THREE.CylinderGeometry(0.180, 0.180, 0.004, 16, 1, true);
     rGroove.rotateZ(PI / 2);
     addM(rotG, rGroove, M.lamGroove, 0.878, 0, 0);
     addM(rotG, rGroove, M.lamGroove, 0.912, 0, 0);
@@ -1399,7 +1350,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     }
     sHole.closePath();
     sShape.holes.push(sHole);
-    addM(statG, makeAxialExtrude(sShape, 0.838, 0.946), M.steelCoreAlt);
+    addM(statG, makeAxialExtrude(sShape, 0.838, 0.946, null, 8), M.steelCoreAlt);
 
     var bobGeo = new THREE.BoxGeometry(0.132, 0.056, 0.064);
     var coilGeo = new THREE.BoxGeometry(0.118, 0.072, 0.050);
@@ -1415,7 +1366,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       [0.996, 0.292], [0.972, 0.292], [0.972, 0.415], [0.836, 0.415],
       [0.836, 0.380], [0.822, 0.380], [0.822, 0.432]
     ];
-    addM(statG, makeAxialLathe(shroudProf, 32), M.polyDark);
+    addM(statG, makeAxialLathe(shroudProf, 20), M.polyDark);
 
     var coverRibGeo = new THREE.BoxGeometry(0.016, 0.014, 0.110);
     for (var cr = 0; cr < 6; cr++) {
@@ -1435,7 +1386,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
     slotH.absarc(0.476, 0.014, 0.012, 0, PI, false);
     slotH.closePath();
     earSh.holes.push(slotH);
-    var earGeo = makeAxialExtrude(earSh, 0.892, 0.930, { t: 0.003, s: 0.003, n: 1 });
+    var earGeo = makeAxialExtrude(earSh, 0.892, 0.930, null, 6);
     var scrProto = makeBoltGroup(0.014, 0.014, 0.020, M.fastener);
 
     var earAngs = [PI * 0.16, PI * 0.84, PI * 1.50];
@@ -1448,9 +1399,9 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       statG.add(sc);
     }
 
-    var bootGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.068, 10);
+    var bootGeo = new THREE.CylinderGeometry(0.028, 0.036, 0.068, 8);
     addM(statG, bootGeo, M.rubber, 0.968, -0.440, 0);
-    var bootRib = new THREE.TorusGeometry(0.031, 0.005, 6, 12);
+    var bootRib = new THREE.TorusGeometry(0.031, 0.005, 6, 10);
     bootRib.rotateX(PI / 2);
     addM(statG, bootRib, M.rubber, 0.968, -0.445, 0);
     addM(statG, bootRib, M.rubber, 0.968, -0.460, 0);
@@ -1461,7 +1412,7 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
       new THREE.Vector3(0.985, -0.625, 0.088),
       new THREE.Vector3(0.985, -0.648, 0.165)
     ]);
-    addM(statG, new THREE.TubeGeometry(hCurve, 14, 0.015, 8, false), M.rubber);
+    addM(statG, new THREE.TubeGeometry(hCurve, 10, 0.015, 6, false), M.rubber);
 
     var plugBody = new THREE.BoxGeometry(0.062, 0.050, 0.095);
     addM(statG, plugBody, M.polyDark, 0.985, -0.652, 0.212);
@@ -1494,23 +1445,23 @@ window.GEMINI_MODELS.edrv_motor = function (THREE) {
   var resolver = buildResolver();
 
   var parts = [];
-  parts.push({ id: 'bearing', obj: bearings.deBearing, ex: [-5.09, 0, 0] });
-  parts.push({ id: 'shaft', obj: shaft, ex: [-4.47, 0, 0] });
-  parts.push({ id: 'endplate', obj: endplates.dePlate, ex: [-2.79, 0, 0] });
-  parts.push({ id: 'magnet', obj: magnet, ex: [-2.65, 0, 0] });
-  parts.push({ id: 'rotorcore', obj: rotorcore, ex: [-1.65, 0, 0] });
-  parts.push({ id: 'endplate', obj: endplates.ndePlate, ex: [-1.51, 0, 0] });
-  parts.push({ id: 'jacket', obj: jacket.deSpray, ex: [-0.21, 0, 0] });
-  parts.push({ id: 'jacket', obj: jacket.barrel, ex: [-0.11, 0, 0] });
+  parts.push({ id: 'bearing', obj: bearings.deBearing, ex: [-3.05, 0, 0] });
+  parts.push({ id: 'shaft', obj: shaft, ex: [-2.68, 0, 0] });
+  parts.push({ id: 'endplate', obj: endplates.dePlate, ex: [-1.67, 0, 0] });
+  parts.push({ id: 'magnet', obj: magnet, ex: [-1.59, 0, 0] });
+  parts.push({ id: 'rotorcore', obj: rotorcore, ex: [-0.99, 0, 0] });
+  parts.push({ id: 'endplate', obj: endplates.ndePlate, ex: [-0.91, 0, 0] });
+  parts.push({ id: 'jacket', obj: jacket.deSpray, ex: [-0.13, 0, 0] });
+  parts.push({ id: 'jacket', obj: jacket.barrel, ex: [-0.07, 0, 0] });
   parts.push({ id: 'jacket', obj: jacket.ndeSpray, ex: [-0.01, 0, 0] });
-  parts.push({ id: 'core', obj: core, ex: [1.27, 0, 0] });
-  parts.push({ id: 'paper', obj: paper, ex: [2.33, 0, 0] });
-  parts.push({ id: 'hairpin', obj: hairpin, ex: [3.69, 0, 0] });
-  parts.push({ id: 'weld', obj: weld, ex: [3.85, 0, 0] });
-  parts.push({ id: 'busring', obj: busring, ex: [4.00, 0, 0] });
-  parts.push({ id: 'bearing', obj: bearings.ndeBearing, ex: [4.51, 0, 0] });
-  parts.push({ id: 'resolver', obj: resolver.resRotor, ex: [4.63, 0, 0] });
-  parts.push({ id: 'resolver', obj: resolver.resStator, ex: [4.92, 0, 0] });
+  parts.push({ id: 'core', obj: core, ex: [0.76, 0, 0] });
+  parts.push({ id: 'paper', obj: paper, ex: [1.40, 0, 0] });
+  parts.push({ id: 'hairpin', obj: hairpin, ex: [2.21, 0, 0] });
+  parts.push({ id: 'weld', obj: weld, ex: [2.31, 0, 0] });
+  parts.push({ id: 'busring', obj: busring, ex: [2.40, 0, 0] });
+  parts.push({ id: 'bearing', obj: bearings.ndeBearing, ex: [2.71, 0, 0] });
+  parts.push({ id: 'resolver', obj: resolver.resRotor, ex: [2.78, 0, 0] });
+  parts.push({ id: 'resolver', obj: resolver.resStator, ex: [2.95, 0, 0] });
 
   return parts;
 };

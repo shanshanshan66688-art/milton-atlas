@@ -256,7 +256,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       bevelSize: hasBevel ? bs : 0,
       bevelThickness: hasBevel ? bt : 0,
       bevelSegments: bevelSegs || 1,
-      curveSegments: curveSegs || 5
+      curveSegments: curveSegs || 3
     });
     g.rotateX(-Math.PI * 0.5);
     if (hasBevel) g.translate(0, bt, 0);
@@ -275,7 +275,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       bevelSize: hasBevel ? bs : 0,
       bevelThickness: hasBevel ? bt : 0,
       bevelSegments: bevelSegs || 1,
-      curveSegments: curveSegs || 5
+      curveSegments: curveSegs || 3
     });
     g.translate(0, 0, -depth * 0.5);
     g.rotateY(-Math.PI * 0.5);
@@ -294,18 +294,25 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       bevelSize: hasBevel ? bs : 0,
       bevelThickness: hasBevel ? bt : 0,
       bevelSegments: bevelSegs || 1,
-      curveSegments: curveSegs || 5
+      curveSegments: curveSegs || 3
     });
     g.translate(0, 0, -depth * 0.5);
     return g;
   }
 
   // Quick beveled rectangular block spanning y in [0, h], centered in X/Z
-  function chamferBlock(w, h, d, b, r) {
+  function chamferBlock(w, h, d, b, r, segs) {
     var bs = Math.min(b || 0.004, w * 0.2, d * 0.2);
     var bt = Math.min(b || 0.004, h * 0.34);
     var sh = rectXZ(0, 0, w - 2.0 * bs, d - 2.0 * bs, Math.max(0.001, (r || bs) - bs));
-    return extrudeY(sh, h, bs, bt, 1, 4);
+    return extrudeY(sh, h, bs, bt, 1, segs || 2);
+  }
+
+  // Lightweight rectangular block spanning exact y in [0, h], centered in X/Z (12 tris)
+  function boxBlock(w, h, d) {
+    var g = new THREE.BoxGeometry(w, h, d);
+    g.translate(0, h * 0.5, 0);
+    return g;
   }
 
   // Hexagonal nut geometry with bore, spanning y in [0, h]
@@ -316,7 +323,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       var a = (i * Math.PI) / 3.0;
       pts.push([Math.cos(a) * rOut, Math.sin(a) * rOut]);
     }
-    var sh = polyXZ(pts, 0.006);
+    var sh = polyXZ(pts, 0);
     if (holeR > 0.001) sh.holes.push(holeCircleXZ(0, 0, holeR));
     return extrudeY(sh, h, bevel || 0.005, bevel || 0.005, 1, 6);
   }
@@ -325,19 +332,15 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
   function bushingGeo(rIn, rOut, h, flangeR, flangeH, segs) {
     var pts = [
       new THREE.Vector2(rIn, 0),
-      new THREE.Vector2(rOut - 0.005, 0),
-      new THREE.Vector2(rOut, 0.006),
+      new THREE.Vector2(rOut, 0),
       new THREE.Vector2(rOut, h - flangeH),
-      new THREE.Vector2(flangeR - 0.004, h - flangeH),
-      new THREE.Vector2(flangeR, h - flangeH + 0.005),
-      new THREE.Vector2(flangeR, h - 0.005),
-      new THREE.Vector2(flangeR - 0.005, h),
-      new THREE.Vector2(rIn + 0.004, h),
-      new THREE.Vector2(rIn, h - 0.005),
-      new THREE.Vector2(rIn, 0.004),
+      new THREE.Vector2(flangeR, h - flangeH),
+      new THREE.Vector2(flangeR, h - 0.004),
+      new THREE.Vector2(flangeR - 0.004, h),
+      new THREE.Vector2(rIn, h),
       new THREE.Vector2(rIn, 0)
     ];
-    return new THREE.LatheGeometry(pts, segs || 14);
+    return new THREE.LatheGeometry(pts, segs || 12);
   }
 
   // Build perimeter outline with 6 integrated mounting ears (in XZ coordinates)
@@ -372,61 +375,60 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     for (var i = 0; i < MOUNT_PTS.length; i++) {
       slabSh.holes.push(holeCircleXZ(MOUNT_PTS[i][0], MOUNT_PTS[i][1], 0.084));
     }
-    var slabGeo = extrudeY(slabSh, BP_TOP - BP_BOT, 0.008, 0.008, 1, 5);
+    var slabGeo = extrudeY(slabSh, BP_TOP - BP_BOT, 0.008, 0.008, 1, 4);
     addMesh(g, slabGeo, M.cuBase, 0, BP_BOT, 0);
 
     // Lower coolant-seal perimeter flange lip (y: -0.264 .. -0.24) framing the pin-fin zone
     var rimSh = rectXZ(0, 0, 2.86, 1.88, 0.10);
     rimSh.holes.push(rectXZ(0, 0, 2.52, 1.54, 0.075, true));
-    addMesh(g, extrudeY(rimSh, 0.024, 0.004, 0.004, 1, 5), M.cuBase, 0, BP_BOT - 0.024, 0);
+    addMesh(g, extrudeY(rimSh, 0.024, 0.004, 0.004, 1, 3), M.cuBase, 0, BP_BOT - 0.024, 0);
 
     // Recessed coolant-channel floor plate step inside pin-fin pocket
-    var pocketGeo = chamferBlock(2.50, 0.014, 1.52, 0.003, 0.07);
+    var pocketGeo = chamferBlock(2.50, 0.014, 1.52, 0.003, 0.07, 2);
     addMesh(g, pocketGeo, M.cuFin, 0, BP_BOT - 0.014, 0);
 
     // Elastomeric O-ring coolant seal sitting in machined perimeter seal track
     var oRingCurve = new RoundedLoopCurve(1.345, 0.855, 0.09, BP_BOT - 0.024);
-    var oRingGeo = new THREE.TubeGeometry(oRingCurve, 64, 0.021, 10, true);
+    var oRingGeo = new THREE.TubeGeometry(oRingCurve, 52, 0.021, 10, true);
     addMesh(g, oRingGeo, M.gasket);
 
     // Top housing-locating perimeter ledge (y: -0.10 .. -0.078), outside AMB zone
     var topRimSh = rectXZ(0, 0, 2.88, 1.90, 0.11);
     topRimSh.holes.push(rectXZ(0, 0, 2.66, 1.72, 0.06, true));
-    addMesh(g, extrudeY(topRimSh, 0.022, 0.004, 0.004, 1, 5), M.cuBase, 0, BP_TOP, 0);
+    addMesh(g, extrudeY(topRimSh, 0.022, 0.004, 0.004, 1, 3), M.cuBase, 0, BP_TOP, 0);
 
     // Subtle machined AMB alignment fiducial ledges along central X axis and ends
-    var railGeoX = chamferBlock(2.44, 0.008, 0.024, 0.002, 0.004);
+    var railGeoX = boxBlock(2.44, 0.008, 0.024);
     addMesh(g, railGeoX, M.cuFin, 0, BP_TOP, 0);
-    var cornerStopGeo = chamferBlock(0.04, 0.012, 0.04, 0.002, 0.006);
+    var cornerStopGeo = boxBlock(0.04, 0.012, 0.04);
     var stopCoords = [[-1.29, -0.85], [1.29, -0.85], [-1.29, 0.85], [1.29, 0.85]];
     for (var s = 0; s < stopCoords.length; s++) {
       addMesh(g, cornerStopGeo, M.cuFin, stopCoords[s][0], BP_TOP, stopCoords[s][1]);
     }
 
     // 6 flanged stainless steel press-fit compression bushings in mounting holes
-    var bushGeo = bushingGeo(0.055, 0.083, 0.142, 0.098, 0.016, 14);
+    var bushGeo = bushingGeo(0.055, 0.083, 0.142, 0.098, 0.016, 12);
     for (var m = 0; m < MOUNT_PTS.length; m++) {
       addMesh(g, bushGeo, M.steel, MOUNT_PTS[m][0], BP_BOT - 0.002, MOUNT_PTS[m][1]);
     }
 
-    // Staggered hydrodynamic copper pin-fin array (74 fins, hanging y: -0.56 .. -0.25)
+    // Staggered hydrodynamic copper pin-fin array (51 fins, hanging y: -0.56 .. -0.25)
     var finPts = [
       new THREE.Vector2(0.001, -0.31),
-      new THREE.Vector2(0.018, -0.306),
-      new THREE.Vector2(0.031, -0.294),
-      new THREE.Vector2(0.037, -0.275),
-      new THREE.Vector2(0.046, -0.048),
-      new THREE.Vector2(0.054, -0.018),
-      new THREE.Vector2(0.066, 0.0)
+      new THREE.Vector2(0.024, -0.304),
+      new THREE.Vector2(0.040, -0.282),
+      new THREE.Vector2(0.049, -0.046),
+      new THREE.Vector2(0.058, -0.018),
+      new THREE.Vector2(0.070, 0.0)
     ];
     var finGeo = new THREE.LatheGeometry(finPts, 10);
-    var finRows = 7;
-    var zPitch = 0.21;
-    var xPitch = 0.215;
+    var finRows = 6;
+    var zPitch = 0.24;
+    var xPitch = 0.255;
     for (var r = 0; r < finRows; r++) {
-      var zPos = (r - 3) * zPitch;
+      var zPos = (r - 2.5) * zPitch;
       var staggered = (r % 2) === 1;
-      var cols = staggered ? 10 : 11;
+      var cols = staggered ? 8 : 9;
       var xStart = -(cols - 1) * xPitch * 0.5;
       for (var c = 0; c < cols; c++) {
         var xPos = xStart + c * xPitch;
@@ -435,7 +437,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     }
 
     // Subtle flow-guide baffle ribs at left/right edges of pin-fin field
-    var baffleGeo = chamferBlock(0.026, 0.22, 1.30, 0.004, 0.008);
+    var baffleGeo = chamferBlock(0.026, 0.22, 1.30, 0.004, 0.008, 1);
     addMesh(g, baffleGeo, M.cuBase, -1.21, BP_BOT - 0.23, 0);
     addMesh(g, baffleGeo, M.cuBase, 1.21, BP_BOT - 0.23, 0);
 
@@ -451,12 +453,12 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var tileCentersZ = [-0.43, 0.43];
 
     // Main beveled solder sheet with stepped perimeter meniscus skirt
-    var baseSkirt = chamferBlock(2.44, solH * 0.42, 0.75, 0.005, 0.035);
-    var upperBody = chamferBlock(2.40, solH * 0.58, 0.71, 0.004, 0.032);
+    var baseSkirt = chamferBlock(2.44, solH * 0.42, 0.75, 0.005, 0.035, 2);
+    var upperBody = chamferBlock(2.40, solH * 0.58, 0.71, 0.004, 0.032, 2);
     // Outgassing / void-relief micro-ribs on top of solder preform
     var ribX = new THREE.BoxGeometry(2.26, 0.003, 0.014);
     var ribZ = new THREE.BoxGeometry(0.014, 0.003, 0.58);
-    var cornerFillet = chamferBlock(0.06, solH * 0.72, 0.06, 0.004, 0.018);
+    var cornerFillet = chamferBlock(0.06, solH * 0.72, 0.06, 0.004, 0.018, 1);
 
     for (var t = 0; t < 2; t++) {
       var cz = tileCentersZ[t];
@@ -464,11 +466,11 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       addMesh(g, upperBody, M.solder, 0, SOL_BOT + solH * 0.42, cz);
 
       // Cross-hatched flux-channel relief pattern
-      for (var iz = -1; iz <= 1; iz++) {
-        addMesh(g, ribX, M.niPlate, 0, SOL_TOP - 0.0015, cz + iz * 0.19);
+      for (var iz = -1; iz <= 1; iz += 2) {
+        addMesh(g, ribX, M.niPlate, 0, SOL_TOP - 0.0015, cz + iz * 0.16);
       }
-      for (var ix = -3; ix <= 3; ix++) {
-        addMesh(g, ribZ, M.niPlate, ix * 0.34, SOL_TOP - 0.0015, cz);
+      for (var ix = -2; ix <= 2; ix++) {
+        addMesh(g, ribZ, M.niPlate, ix * 0.48, SOL_TOP - 0.0015, cz);
       }
       // Corner solder fillets
       var cPts = [[-1.18, -0.34], [1.18, -0.34], [-1.18, 0.34], [1.18, 0.34]];
@@ -489,18 +491,18 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     // --- Layer 3A: Bottom Copper Metallization ---
     var gBot = new THREE.Group();
     var botH = CU_B_TOP - CU_B_BOT;
-    var botCuGeo = chamferBlock(2.40, botH, 0.72, 0.004, 0.032);
-    var dimpleGeo = new THREE.CylinderGeometry(0.018, 0.022, 0.005, 10);
+    var botCuGeo = chamferBlock(2.40, botH, 0.72, 0.004, 0.032, 2);
+    var dimpleGeo = new THREE.CylinderGeometry(0.018, 0.022, 0.005, 8);
 
     for (var t = 0; t < 2; t++) {
       var cz = tileCentersZ[t];
       addMesh(gBot, botCuGeo, M.cuAmbBot, 0, CU_B_BOT, cz);
       // Perimeter CTE stress-relief dimples etched into copper border
-      for (var dx = -1.10; dx <= 1.11; dx += 0.22) {
+      for (var dx = -1.10; dx <= 1.11; dx += 0.44) {
         addMesh(gBot, dimpleGeo, M.cuBase, dx, CU_B_BOT + 0.002, cz - 0.32);
         addMesh(gBot, dimpleGeo, M.cuBase, dx, CU_B_BOT + 0.002, cz + 0.32);
       }
-      for (var dz = -0.22; dz <= 0.23; dz += 0.145) {
+      for (var dz = -0.15; dz <= 0.16; dz += 0.30) {
         addMesh(gBot, dimpleGeo, M.cuBase, -1.14, CU_B_BOT + 0.002, cz + dz);
         addMesh(gBot, dimpleGeo, M.cuBase, 1.14, CU_B_BOT + 0.002, cz + dz);
       }
@@ -515,7 +517,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [-1.24, 0.39], [1.24, 0.39], [1.24, -0.39], [-1.24, -0.39],
       [-1.24, -0.05], [-1.215, -0.025], [-1.215, 0.025], [-1.24, 0.05]
     ];
-    var cerGeo = extrudeY(polyXZ(cerPts, 0.025), cerH, 0.004, 0.004, 1, 5);
+    var cerGeo = extrudeY(polyXZ(cerPts, 0.025), cerH, 0.004, 0.004, 1, 3);
     for (var tc = 0; tc < 2; tc++) {
       addMesh(gCer, cerGeo, M.ceramic, 0, CER_BOT, tileCentersZ[tc]);
     }
@@ -526,12 +528,12 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var topH = CU_T_TOP - CU_T_BOT;
 
     function addCuIsland(ptsXZ, r) {
-      var geo = extrudeY(polyXZ(ptsXZ, r || 0.012), topH, 0.0035, 0.0035, 1, 4);
+      var geo = extrudeY(polyXZ(ptsXZ, r || 0.012), topH, 0.0035, 0.0035, 1, 2);
       addMesh(gTop, geo, M.cuAmbTop, 0, CU_T_BOT, 0);
     }
 
     function addCuRect(cx, cz, w, d, r) {
-      var geo = extrudeY(rectXZ(cx, cz, w, d, r || 0.01), topH, 0.0035, 0.0035, 1, 4);
+      var geo = extrudeY(rectXZ(cx, cz, w, d, r || 0.01), topH, 0.0035, 0.0035, 1, 2);
       addMesh(gTop, geo, M.cuAmbTop, 0, CU_T_BOT, 0);
     }
 
@@ -602,7 +604,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     ], 0.005);
 
     // Etched optical alignment fiducials & corner stress-relief micro-pads
-    var fidGeo = new THREE.CylinderGeometry(0.016, 0.018, topH * 0.9, 10);
+    var fidGeo = new THREE.CylinderGeometry(0.016, 0.018, topH * 0.9, 8);
     var fidPts = [
       [-1.14, -0.70], [1.14, -0.14], [-1.14, 0.10], [0.84, 0.72]
     ];
@@ -623,8 +625,8 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var g = new THREE.Group();
     var sinH = SIN_TOP - SIN_BOT;
     // Two-tier beveled sinter preform (meniscus skirt + crisp die-bed plateau)
-    var skirtGeo = chamferBlock(0.285, sinH * 0.52, 0.225, 0.004, 0.014);
-    var bedGeo = chamferBlock(0.268, sinH * 0.48, 0.208, 0.003, 0.010);
+    var skirtGeo = chamferBlock(0.285, sinH * 0.52, 0.225, 0.004, 0.014, 1);
+    var bedGeo = chamferBlock(0.268, sinH * 0.48, 0.208, 0.003, 0.010, 1);
     var regDotGeo = new THREE.BoxGeometry(0.018, 0.002, 0.018);
 
     var rowsZ = [HS_Z, LS_Z];
@@ -650,26 +652,26 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var g = new THREE.Group();
 
     // Shared geometries for a single SiC MOSFET die (0.26 x 0.20, height 0.0415)
-    var backMetalGeo = chamferBlock(0.258, 0.0055, 0.198, 0.0015, 0.004);
-    var sicBodyGeo = chamferBlock(0.260, 0.029, 0.200, 0.003, 0.005);
+    var backMetalGeo = boxBlock(0.258, 0.0055, 0.198);
+    var sicBodyGeo = chamferBlock(0.260, 0.029, 0.200, 0.003, 0.005, 1);
 
     // Outer HV edge-termination polyimide guard ring (hollow frame on top of SiC)
     var guardSh = rectXZ(0, 0, 0.250, 0.190, 0.006);
     guardSh.holes.push(rectXZ(0, 0, 0.214, 0.154, 0.004, true));
-    var guardGeo = extrudeY(guardSh, 0.0045, 0.001, 0.001, 1, 3);
+    var guardGeo = extrudeY(guardSh, 0.0045, 0, 0, 1, 1);
 
     // Inner metallic field-plate termination ring
     var ringSh = rectXZ(0, 0, 0.236, 0.176, 0.005);
     ringSh.holes.push(rectXZ(0, 0, 0.228, 0.168, 0.004, true));
-    var ringGeo = extrudeY(ringSh, 0.0025, 0, 0, 1, 3);
+    var ringGeo = extrudeY(ringSh, 0.0025, 0, 0, 1, 1);
 
     // Dual active source metallization pads (split by fine central gate runner)
-    var srcLeftGeo = chamferBlock(0.098, 0.006, 0.136, 0.0015, 0.005);
-    var srcRightGeo = chamferBlock(0.092, 0.006, 0.098, 0.0015, 0.005);
+    var srcLeftGeo = chamferBlock(0.098, 0.006, 0.136, 0.0015, 0.005, 1);
+    var srcRightGeo = chamferBlock(0.092, 0.006, 0.098, 0.0015, 0.005, 1);
 
     // Dedicated Gate bond pad and Kelvin-Source bond pad along gate edge (+z local)
-    var gatePadGeo = chamferBlock(0.036, 0.0065, 0.034, 0.0012, 0.004);
-    var kelvPadGeo = chamferBlock(0.034, 0.0065, 0.032, 0.0012, 0.004);
+    var gatePadGeo = chamferBlock(0.036, 0.0065, 0.034, 0.0012, 0.004, 1);
+    var kelvPadGeo = chamferBlock(0.034, 0.0065, 0.032, 0.0012, 0.004, 1);
 
     // Micro gate-runner distribution fingers (central spine + outer branches)
     var runSpineGeo = new THREE.BoxGeometry(0.008, 0.0035, 0.146);
@@ -726,15 +728,15 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var cz = -0.36;
 
     // Ceramic thermistor sintered oxide core
-    var bodyGeo = chamferBlock(0.116, 0.056, 0.090, 0.004, 0.008);
+    var bodyGeo = chamferBlock(0.116, 0.056, 0.090, 0.004, 0.008, 2);
     addMesh(g, bodyGeo, M.ntcBody, cx, CU_T_TOP + 0.011, cz);
 
     // Protective dark glass passivation glaze stripe across top face
-    var glazeGeo = chamferBlock(0.098, 0.005, 0.076, 0.0015, 0.004);
+    var glazeGeo = boxBlock(0.098, 0.005, 0.076);
     addMesh(g, glazeGeo, M.ntcGlaze, cx, CU_T_TOP + 0.066, cz);
 
     // Dual wrap-around nickel-tin end-cap electrodes
-    var capGeo = chamferBlock(0.032, 0.064, 0.096, 0.004, 0.007);
+    var capGeo = chamferBlock(0.032, 0.064, 0.096, 0.004, 0.007, 1);
     addMesh(g, capGeo, M.niPlate, cx - 0.064, CU_T_TOP + 0.007, cz);
     addMesh(g, capGeo, M.niPlate, cx + 0.064, CU_T_TOP + 0.007, cz);
 
@@ -743,18 +745,18 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [-0.096, 0], [-0.046, 0], [-0.046, 0.008],
       [-0.076, 0.014], [-0.080, 0.052], [-0.086, 0.030], [-0.096, 0.008]
     ];
-    var filGeoL = extrudeZ(poly2D(filPtsL, 0.003), 0.104, 0.002, 0.002, 1, 4);
+    var filGeoL = extrudeZ(poly2D(filPtsL, 0.003), 0.104, 0.002, 0.002, 1, 2);
     addMesh(g, filGeoL, M.solder, cx, CU_T_TOP + 0.0005, cz);
 
     var filPtsR = [
       [0.046, 0], [0.096, 0], [0.096, 0.008],
       [0.086, 0.030], [0.080, 0.052], [0.076, 0.014], [0.046, 0.008]
     ];
-    var filGeoR = extrudeZ(poly2D(filPtsR, 0.003), 0.104, 0.002, 0.002, 1, 4);
+    var filGeoR = extrudeZ(poly2D(filPtsR, 0.003), 0.104, 0.002, 0.002, 1, 2);
     addMesh(g, filGeoR, M.solder, cx, CU_T_TOP + 0.0005, cz);
 
     // Thin solder under-pads directly mating onto the twin AMB copper pads
-    var padSolGeo = chamferBlock(0.052, 0.0075, 0.108, 0.002, 0.006);
+    var padSolGeo = chamferBlock(0.052, 0.0075, 0.108, 0.002, 0.006, 1);
     addMesh(g, padSolGeo, M.solder, cx - 0.066, CU_T_TOP + 0.0005, cz);
     addMesh(g, padSolGeo, M.solder, cx + 0.066, CU_T_TOP + 0.0005, cz);
 
@@ -783,7 +785,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [-0.262, DIE_TOP + 0.024],
       [-0.380, DIE_TOP + 0.024]
     ];
-    var hsArmGeo = extrudeX(poly2D(hsProfPts, 0.012), 0.116, 0.003, 0.003, 1, 4);
+    var hsArmGeo = extrudeX(poly2D(hsProfPts, 0.012), 0.116, 0.003, 0.003, 1, 3);
 
     // Low-Side clip side-profile in (z, y): die pad (+0.22..+0.34) -> arch -> DC- landing (+0.485..+0.565)
     var lsProfPts = [
@@ -800,16 +802,16 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [0.324, DIE_TOP + 0.023],
       [0.215, DIE_TOP + 0.023]
     ];
-    var lsArmGeo = extrudeX(poly2D(lsProfPts, 0.010), 0.106, 0.003, 0.003, 1, 4);
+    var lsArmGeo = extrudeX(poly2D(lsProfPts, 0.010), 0.106, 0.003, 0.003, 1, 3);
 
     // Embossed stiffening ribs, weld knurls, and twin-pair tie bars
-    var hsSpineGeo = chamferBlock(0.54, 0.024, 0.090, 0.003, 0.008);
-    var hsSpineRib = chamferBlock(0.46, 0.009, 0.026, 0.002, 0.004);
-    var hsFootBar = chamferBlock(0.55, 0.023, 0.070, 0.003, 0.008);
-    var lsFootBar = chamferBlock(0.54, 0.022, 0.076, 0.003, 0.008);
-    var lsArmRib = chamferBlock(0.026, 0.008, 0.076, 0.002, 0.004);
-    var dimpleBoss = chamferBlock(0.076, 0.006, 0.072, 0.002, 0.006);
-    var weldRibGeo = chamferBlock(0.092, 0.005, 0.010, 0.001, 0.002);
+    var hsSpineGeo = chamferBlock(0.54, 0.024, 0.090, 0.003, 0.008, 2);
+    var hsSpineRib = boxBlock(0.46, 0.009, 0.026);
+    var hsFootBar = chamferBlock(0.55, 0.023, 0.070, 0.003, 0.008, 2);
+    var lsFootBar = chamferBlock(0.54, 0.022, 0.076, 0.003, 0.008, 2);
+    var lsArmRib = boxBlock(0.026, 0.008, 0.076);
+    var dimpleBoss = chamferBlock(0.076, 0.006, 0.072, 0.002, 0.006, 1);
+    var weldRibGeo = boxBlock(0.092, 0.005, 0.010);
 
     // Pair indices: [0,1] -> left twin-die clip, [2,3] -> right twin-die clip
     var pairCenters = [-0.44, 0.44];
@@ -824,9 +826,9 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       addMesh(gClip, lsArmRib, M.cuClip, ax, 0.199, 0.411);
 
       // Ultrasonic weld serrations on landing feet
-      for (var w = -1; w <= 1; w++) {
-        addMesh(gClip, weldRibGeo, M.cuAmbTop, ax, CU_T_TOP + 0.023, 0.132 + w * 0.017);
-        addMesh(gClip, weldRibGeo, M.cuAmbTop, ax, CU_T_TOP + 0.022, 0.525 + w * 0.017);
+      for (var w = -1; w <= 1; w += 2) {
+        addMesh(gClip, weldRibGeo, M.cuAmbTop, ax, CU_T_TOP + 0.023, 0.132 + w * 0.015);
+        addMesh(gClip, weldRibGeo, M.cuAmbTop, ax, CU_T_TOP + 0.022, 0.525 + w * 0.015);
       }
     }
 
@@ -841,7 +843,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     }
 
     // Fine top-side sinter contact cushions under each clip die pad
-    var topSinGeo = chamferBlock(0.112, 0.005, 0.118, 0.001, 0.004);
+    var topSinGeo = boxBlock(0.112, 0.005, 0.118);
     for (var j = 0; j < DIE_XS.length; j++) {
       addMesh(gClip, topSinGeo, M.sinter, DIE_XS[j] - 0.045, DIE_TOP + 0.0002, -0.315);
       addMesh(gClip, topSinGeo, M.sinter, DIE_XS[j] - 0.045, DIE_TOP + 0.0002, 0.275);
@@ -851,7 +853,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
 
     // --- 7B: Ultrasonic Aluminum Wedge-Bond Signal Wires (16 Arched Loops) ---
     var gWire = new THREE.Group();
-    var wedgeFootGeo = chamferBlock(0.014, 0.006, 0.020, 0.0015, 0.003);
+    var wedgeFootGeo = boxBlock(0.014, 0.006, 0.020);
 
     function addBondWire(x0, y0, z0, x1, y1, z1, apexY) {
       var curve = new BondWireCurve(
@@ -860,7 +862,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
         apexY,
         0.24
       );
-      var tGeo = new THREE.TubeGeometry(curve, 14, 0.0046, 6, false);
+      var tGeo = new THREE.TubeGeometry(curve, 12, 0.0046, 6, false);
       addMesh(gWire, tGeo, M.alPad);
       addMesh(gWire, wedgeFootGeo, M.alPad, x0, y0 - 0.001, z0);
       addMesh(gWire, wedgeFootGeo, M.alPad, x1, y1 - 0.001, z1);
@@ -905,7 +907,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
         [-1.10, CU_T_TOP + 0.038],
         [-0.92, CU_T_TOP + 0.038]
       ];
-      var bendGeo = extrudeZ(poly2D(bendPts, 0.015), 0.256, 0.004, 0.004, 1, 5);
+      var bendGeo = extrudeZ(poly2D(bendPts, 0.015), 0.256, 0.004, 0.004, 1, 3);
       addMesh(g, bendGeo, M.cuTerm, 0, 0, centerZ);
 
       // External bolted lug plate (x in [-1.86, -1.42], z width 0.28) with through bolt hole
@@ -915,30 +917,30 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
         [-1.82, centerZ - 0.14], [-1.42, centerZ - 0.14]
       ], 0.016);
       lugSh.holes.push(holeCircleXZ(-1.65, centerZ, 0.082));
-      var lugGeo = extrudeY(lugSh, TERM_Y1 - TERM_Y0, 0.004, 0.004, 1, 6);
+      var lugGeo = extrudeY(lugSh, TERM_Y1 - TERM_Y0, 0.004, 0.004, 1, 4);
       addMesh(g, lugGeo, M.cuTerm, 0, TERM_Y0, 0);
 
       // Bright nickel-plated top bolting wear-pad ring around hole
       var padSh = rectXZ(-1.65, centerZ, 0.30, 0.25, 0.025);
       padSh.holes.push(holeCircleXZ(-1.65, centerZ, 0.084));
-      addMesh(g, extrudeY(padSh, 0.005, 0.001, 0.001, 1, 6), M.niPlate, 0, TERM_Y1, 0);
+      addMesh(g, extrudeY(padSh, 0.005, 0, 0, 1, 4), M.niPlate, 0, TERM_Y1, 0);
 
       // Captive hexagonal weld nut nested directly beneath external lug
       addMesh(g, nutGeoDC, M.steel, -1.65, TERM_Y0 - 0.067, centerZ);
 
       // Ultrasonic weld knurl ribs on internal AMB landing foot
-      var wRib = chamferBlock(0.016, 0.007, 0.22, 0.0015, 0.003);
+      var wRib = boxBlock(0.016, 0.007, 0.22);
       for (var r = 0; r < 3; r++) {
         addMesh(g, wRib, M.cuAmbTop, -0.96 - r * 0.055, CU_T_TOP + 0.037, centerZ);
       }
 
       // Molded-in moisture-lock anchor teeth gripping the housing wall (-1.40 .. -1.32)
-      var toothGeo = chamferBlock(0.018, 0.014, 0.286, 0.002, 0.003);
+      var toothGeo = boxBlock(0.018, 0.014, 0.286);
       addMesh(g, toothGeo, M.cuTerm, -1.34, TERM_Y0 - 0.004, centerZ);
       addMesh(g, toothGeo, M.cuTerm, -1.39, TERM_Y0 - 0.004, centerZ);
 
       // Subtle stamped reinforcement side flanges along the gooseneck riser
-      var flangeGeo = chamferBlock(0.11, 0.012, 0.014, 0.002, 0.003);
+      var flangeGeo = boxBlock(0.11, 0.012, 0.014);
       addMesh(g, flangeGeo, M.cuTerm, -1.24, TERM_Y1 - 0.006, centerZ - 0.132);
       addMesh(g, flangeGeo, M.cuTerm, -1.24, TERM_Y1 - 0.006, centerZ + 0.132);
 
@@ -965,7 +967,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
         [1.10, CU_T_TOP + 0.038],
         [0.92, CU_T_TOP + 0.038]
       ];
-      var acBendGeo = extrudeZ(poly2D(acBendPts, 0.014), 0.30, 0.004, 0.004, 1, 5);
+      var acBendGeo = extrudeZ(poly2D(acBendPts, 0.014), 0.30, 0.004, 0.004, 1, 3);
       addMesh(g, acBendGeo, M.cuTerm, 0, 0, footZ);
 
       // Horizontal lateral transition yoke + wide external bolted AC lug (y: TERM_Y0..TERM_Y1)
@@ -975,30 +977,30 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
         [1.83, -0.195], [1.33, -0.195], [1.20, 0.15], [1.18, 0.15]
       ], 0.018);
       acPlateSh.holes.push(holeCircleXZ(1.66, 0, 0.092));
-      var acPlateGeo = extrudeY(acPlateSh, TERM_Y1 - TERM_Y0, 0.004, 0.004, 1, 6);
+      var acPlateGeo = extrudeY(acPlateSh, TERM_Y1 - TERM_Y0, 0.004, 0.004, 1, 4);
       addMesh(g, acPlateGeo, M.cuTerm, 0, TERM_Y0, 0);
 
       // Bright nickel-plated external AC bolting contact wear pad
       var acPadSh = rectXZ(1.66, 0, 0.33, 0.34, 0.028);
       acPadSh.holes.push(holeCircleXZ(1.66, 0, 0.094));
-      addMesh(g, extrudeY(acPadSh, 0.005, 0.001, 0.001, 1, 6), M.niPlate, 0, TERM_Y1, 0);
+      addMesh(g, extrudeY(acPadSh, 0.005, 0, 0, 1, 4), M.niPlate, 0, TERM_Y1, 0);
 
       // Captive hexagonal M8-class weld nut beneath AC lug
       addMesh(g, nutGeoAC, M.steel, 1.66, TERM_Y0 - 0.067, 0);
 
       // Ultrasonic weld ribs on internal AC landing foot
-      var acWRib = chamferBlock(0.018, 0.007, 0.26, 0.0015, 0.003);
+      var acWRib = boxBlock(0.018, 0.007, 0.26);
       for (var w = 0; w < 3; w++) {
         addMesh(g, acWRib, M.cuAmbTop, 0.96 + w * 0.055, CU_T_TOP + 0.037, footZ);
       }
 
       // Mold-lock anchor teeth gripping the +X housing wall
-      var acTooth = chamferBlock(0.018, 0.014, 0.40, 0.002, 0.003);
+      var acTooth = boxBlock(0.018, 0.014, 0.40);
       addMesh(g, acTooth, M.cuTerm, 1.35, TERM_Y0 - 0.004, 0);
       addMesh(g, acTooth, M.cuTerm, 1.40, TERM_Y0 - 0.004, 0);
 
       // Embossed stiffening ribs on AC transition neck
-      var stiffRib = chamferBlock(0.16, 0.009, 0.024, 0.002, 0.004);
+      var stiffRib = boxBlock(0.16, 0.009, 0.024);
       addMesh(g, stiffRib, M.cuTerm, 1.43, TERM_Y1 - 0.002, -0.12);
       addMesh(g, stiffRib, M.cuTerm, 1.43, TERM_Y1 - 0.002, 0.12);
 
@@ -1014,11 +1016,11 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
 
     // Shared geometry components for a single press-fit control pin
     // 1) Ultrasonic weld / solder L-shoe base landing on AMB copper pad (y: CU_T_TOP..+0.034)
-    var shoeFootGeo = chamferBlock(0.068, 0.018, 0.044, 0.003, 0.006);
-    var shoeCollarGeo = chamferBlock(0.042, 0.030, 0.042, 0.003, 0.005);
+    var shoeFootGeo = chamferBlock(0.068, 0.018, 0.044, 0.003, 0.006, 1);
+    var shoeCollarGeo = boxBlock(0.042, 0.030, 0.042);
 
     // 2) Vertical square stem rising through cavity & upper mold chimney (y: 0.075..0.72)
-    var stemGeo = chamferBlock(0.028, 0.645, 0.028, 0.002, 0.003);
+    var stemGeo = boxBlock(0.028, 0.645, 0.028);
 
     // 3) Barbed seating / press-in force shoulder right above mold chimney (y: 0.61..0.66)
     var shoulderPts = [
@@ -1026,7 +1028,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [0.027, 0.038], [0.019, 0.052], [-0.019, 0.052],
       [-0.027, 0.038], [-0.027, 0.014]
     ];
-    var shoulderGeo = extrudeZ(poly2D(shoulderPts, 0.003), 0.030, 0.002, 0.002, 1, 3);
+    var shoulderGeo = extrudeZ(poly2D(shoulderPts, 0), 0.030, 0, 0, 1, 1);
 
     // 4) Compliant press-fit "eye-of-the-needle" zone with real through-slot (y: 0.715..1.00)
     var eyeOuter = poly2D([
@@ -1035,17 +1037,17 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [0.018, 0.235], [0.011, 0.268], [0.004, 0.285],
       [-0.004, 0.285], [-0.011, 0.268], [-0.018, 0.235],
       [-0.029, 0.175], [-0.029, 0.115], [-0.018, 0.042]
-    ], 0.005);
+    ], 0);
     var eyeHole = poly2D([
       [-0.009, 0.088], [0.009, 0.088],
       [0.012, 0.145], [0.009, 0.202],
       [-0.009, 0.202], [-0.012, 0.145]
-    ], 0.004, true);
+    ], 0, true);
     eyeOuter.holes.push(eyeHole);
-    var eyeGeo = extrudeZ(eyeOuter, 0.022, 0.0018, 0.0018, 1, 4);
+    var eyeGeo = extrudeZ(eyeOuter, 0.022, 0.0018, 0.0018, 1, 1);
 
     // Small solder fillet rim at base of each pin shoe
-    var pinSolGeo = chamferBlock(0.078, 0.006, 0.052, 0.002, 0.006);
+    var pinSolGeo = boxBlock(0.078, 0.006, 0.052);
 
     for (var i = 0; i < ALL_PINS.length; i++) {
       var px = ALL_PINS[i][0];
@@ -1072,36 +1074,36 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var lowBandH = (TERM_Y0 - 0.001) - (BP_TOP + 0.0005);
     var lowOuter = rectXZ(0, 0, 2.84, 1.88, 0.095);
     lowOuter.holes.push(rectXZ(0, 0, 2.62, 1.66, 0.055, true));
-    addMesh(gLow, extrudeY(lowOuter, lowBandH, 0.007, 0.007, 1, 5), M.moldLow, 0, BP_TOP + 0.0005, 0);
+    addMesh(gLow, extrudeY(lowOuter, lowBandH, 0.007, 0.007, 1, 4), M.moldLow, 0, BP_TOP + 0.0005, 0);
 
     // Upper wall piers flanking terminal slots (y: TERM_Y0-0.001 .. MOLD_SPLIT)
     var upBandY = TERM_Y0 - 0.001;
     var upBandH = MOLD_SPLIT - upBandY;
 
     // Long Rear (-Z) and Front (+Z) full walls
-    var longWallGeo = chamferBlock(2.84, upBandH, 0.11, 0.005, 0.02);
+    var longWallGeo = chamferBlock(2.84, upBandH, 0.11, 0.005, 0.02, 2);
     addMesh(gLow, longWallGeo, M.moldLow, 0, upBandY, -0.885);
     addMesh(gLow, longWallGeo, M.moldLow, 0, upBandY, 0.885);
 
     // Left (-X) wall split into 3 piers around DC+ (-0.50..-0.20) and DC- (+0.20..+0.50) slots
-    var leftOuterPier = chamferBlock(0.11, upBandH, 0.33, 0.005, 0.012);
-    var leftMidPier = chamferBlock(0.11, upBandH, 0.39, 0.005, 0.012);
+    var leftOuterPier = chamferBlock(0.11, upBandH, 0.33, 0.005, 0.012, 1);
+    var leftMidPier = chamferBlock(0.11, upBandH, 0.39, 0.005, 0.012, 1);
     addMesh(gLow, leftOuterPier, M.moldLow, -1.365, upBandY, -0.67);
     addMesh(gLow, leftMidPier, M.moldLow, -1.365, upBandY, 0);
     addMesh(gLow, leftOuterPier, M.moldLow, -1.365, upBandY, 0.67);
 
     // Right (+X) wall split into 2 piers around AC (-0.21..+0.21) slot
-    var rightPier = chamferBlock(0.11, upBandH, 0.62, 0.005, 0.012);
+    var rightPier = chamferBlock(0.11, upBandH, 0.62, 0.005, 0.012, 1);
     addMesh(gLow, rightPier, M.moldLow, 1.365, upBandY, -0.525);
     addMesh(gLow, rightPier, M.moldLow, 1.365, upBandY, 0.525);
 
     // Internal stepped tongue-and-groove mating rim / silicone-gel dam ledge along top edge
-    var rimRailLong = chamferBlock(2.68, 0.016, 0.034, 0.002, 0.006);
+    var rimRailLong = boxBlock(2.68, 0.016, 0.034);
     addMesh(gLow, rimRailLong, M.moldDark, 0, MOLD_SPLIT - 0.004, -0.848);
     addMesh(gLow, rimRailLong, M.moldDark, 0, MOLD_SPLIT - 0.004, 0.848);
 
     // Internal molded pin-comb spacer fingers along -Z and +Z inner walls (clear of pins at +-0.73)
-    var combGeo = chamferBlock(0.036, 0.16, 0.054, 0.003, 0.006);
+    var combGeo = boxBlock(0.036, 0.16, 0.054);
     var combXs = [-0.93, -0.69, -0.43, 0.78, 1.00];
     for (var cb = 0; cb < combXs.length; cb++) {
       addMesh(gLow, combGeo, M.moldLow, combXs[cb], 0.08, -0.806);
@@ -1112,10 +1114,10 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var bossSh = new THREE.Shape();
     bossSh.absarc(0, 0, 0.126, 0, Math.PI * 2, false);
     bossSh.holes.push(holeCircleXZ(0, 0, 0.082));
-    var bossGeo = extrudeY(bossSh, 0.23, 0.006, 0.006, 1, 14);
-    var sleeveGeo = bushingGeo(0.055, 0.081, 0.235, 0.095, 0.018, 14);
-    var bossWebX = chamferBlock(0.11, 0.17, 0.06, 0.004, 0.008);
-    var bossWebZ = chamferBlock(0.06, 0.17, 0.11, 0.004, 0.008);
+    var bossGeo = extrudeY(bossSh, 0.23, 0.006, 0.006, 1, 8);
+    var sleeveGeo = bushingGeo(0.055, 0.081, 0.235, 0.095, 0.018, 12);
+    var bossWebX = boxBlock(0.11, 0.17, 0.06);
+    var bossWebZ = boxBlock(0.06, 0.17, 0.11);
 
     for (var b = 0; b < MOUNT_PTS.length; b++) {
       var mx = MOUNT_PTS[b][0];
@@ -1130,7 +1132,7 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     }
 
     // External structural vertical stiffening gusset ribs along front and rear walls
-    var wallRibGeo = chamferBlock(0.036, 0.34, 0.042, 0.004, 0.006);
+    var wallRibGeo = chamferBlock(0.036, 0.34, 0.042, 0.004, 0.006, 1);
     var ribXs = [-1.14, -0.76, -0.38, 0.38, 0.76, 1.14];
     for (var wr = 0; wr < ribXs.length; wr++) {
       addMesh(gLow, wallRibGeo, M.moldLow, ribXs[wr], BP_TOP + 0.02, -0.95);
@@ -1141,14 +1143,14 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     function addNutPedestal(xCenter, zCenter, widthX, depthZ, hexFlat, dirSign) {
       // Base shelf below hex nut (y: 0.06 .. 0.141)
       var baseH = 0.081;
-      var shelf = chamferBlock(widthX, baseH, depthZ, 0.005, 0.016);
+      var shelf = chamferBlock(widthX, baseH, depthZ, 0.005, 0.016, 2);
       addMesh(gLow, shelf, M.moldLow, xCenter, 0.060, zCenter);
 
       // Sloped support gusset bracket connecting pedestal underside back to housing wall
       var gusPts = dirSign < 0
         ? [[-1.42, -0.05], [-1.42, 0.062], [-1.81, 0.062], [-1.74, 0.030]]
         : [[1.42, -0.05], [1.42, 0.062], [1.83, 0.062], [1.76, 0.030]];
-      var gusGeo = extrudeZ(poly2D(gusPts, 0.008), depthZ * 0.78, 0.004, 0.004, 1, 4);
+      var gusGeo = extrudeZ(poly2D(gusPts, 0.008), depthZ * 0.78, 0.004, 0.004, 1, 2);
       addMesh(gLow, gusGeo, M.moldLow, 0, 0, zCenter);
 
       // Upper pocket collar framing the hex nut (y: 0.141 .. 0.208) with hexagonal cutout
@@ -1159,8 +1161,8 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
         var ha = (hi * Math.PI) / 3.0;
         hPts.push([xCenter + dirSign * 0.02 + Math.cos(ha) * rHex, zCenter + Math.sin(ha) * rHex]);
       }
-      colSh.holes.push(polyXZ(hPts, 0.005, true));
-      addMesh(gLow, extrudeY(colSh, 0.067, 0.004, 0.004, 1, 4), M.moldLow, 0, 0.141, 0);
+      colSh.holes.push(polyXZ(hPts, 0, true));
+      addMesh(gLow, extrudeY(colSh, 0.067, 0.004, 0.004, 1, 2), M.moldLow, 0, 0.141, 0);
     }
 
     addNutPedestal(-1.63, -0.35, 0.43, 0.32, 0.252, -1);
@@ -1172,17 +1174,17 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       [-1.425, -0.05], [-1.85, 0.02], [-1.86, 0.41],
       [-1.81, 0.45], [-1.425, 0.45]
     ];
-    addMesh(gLow, extrudeZ(poly2D(barPts, 0.015), 0.058, 0.005, 0.005, 1, 4), M.moldLow, 0, 0, 0);
+    addMesh(gLow, extrudeZ(poly2D(barPts, 0.015), 0.058, 0.005, 0.005, 1, 3), M.moldLow, 0, 0, 0);
 
     // Horizontal creepage-extension fins along both faces of the HV barrier wall
-    var finCreepGeo = chamferBlock(0.39, 0.020, 0.104, 0.003, 0.006);
+    var finCreepGeo = chamferBlock(0.39, 0.020, 0.104, 0.003, 0.006, 1);
     var creepYs = [0.10, 0.21, 0.32, 0.415];
     for (var cf = 0; cf < creepYs.length; cf++) {
       addMesh(gLow, finCreepGeo, M.moldDark, -1.63, creepYs[cf], 0);
     }
 
     // Small perimeter laser-weld / alignment witness lugs along parting line
-    var latchGeo = chamferBlock(0.11, 0.042, 0.024, 0.003, 0.005);
+    var latchGeo = boxBlock(0.11, 0.042, 0.024);
     var latchXs = [-0.95, 0.0, 0.95];
     for (var lt = 0; lt < latchXs.length; lt++) {
       addMesh(gLow, latchGeo, M.moldDark, latchXs[lt], MOLD_SPLIT - 0.044, -0.945);
@@ -1197,11 +1199,11 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     // 1) Perimeter mating skirt (y: 0.291 .. 0.348) sitting cleanly on lower frame rim
     var skirtSh = rectXZ(0, 0, 2.84, 1.88, 0.095);
     skirtSh.holes.push(rectXZ(0, 0, 2.62, 1.66, 0.055, true));
-    addMesh(gTop, extrudeY(skirtSh, 0.057, 0.005, 0.005, 1, 5), M.moldTop, 0, MOLD_SPLIT + 0.001, 0);
+    addMesh(gTop, extrudeY(skirtSh, 0.057, 0.005, 0.005, 1, 4), M.moldTop, 0, MOLD_SPLIT + 0.001, 0);
 
     // Downward terminal clamping saddles sealing top of DC+, DC-, and AC necks (y: 0.271..0.292)
-    var clampDC = chamferBlock(0.11, 0.021, 0.30, 0.003, 0.006);
-    var clampAC = chamferBlock(0.11, 0.021, 0.42, 0.003, 0.006);
+    var clampDC = chamferBlock(0.11, 0.021, 0.30, 0.003, 0.006, 1);
+    var clampAC = chamferBlock(0.11, 0.021, 0.42, 0.003, 0.006, 1);
     addMesh(gTop, clampDC, M.moldTop, -1.365, TERM_Y1 + 0.001, -0.35);
     addMesh(gTop, clampDC, M.moldTop, -1.365, TERM_Y1 + 0.001, 0.35);
     addMesh(gTop, clampAC, M.moldTop, 1.365, TERM_Y1 + 0.001, 0.0);
@@ -1209,21 +1211,21 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     // 2) Main solid upper deck plate (y: 0.348 .. 0.495) with 9 EXACT square cutouts for signal pins
     var deckSh = rectXZ(0, 0, 2.84, 1.88, 0.095);
     for (var pi = 0; pi < ALL_PINS.length; pi++) {
-      deckSh.holes.push(rectXZ(ALL_PINS[pi][0], ALL_PINS[pi][1], 0.056, 0.056, 0.007, true));
+      deckSh.holes.push(rectXZ(ALL_PINS[pi][0], ALL_PINS[pi][1], 0.056, 0.056, 0, true));
     }
-    addMesh(gTop, extrudeY(deckSh, 0.147, 0.008, 0.008, 1, 5), M.moldTop, 0, 0.348, 0);
+    addMesh(gTop, extrudeY(deckSh, 0.147, 0.008, 0.008, 1, 4), M.moldTop, 0, 0.348, 0);
 
     // 3) Raised beveled outer perimeter bezel around top recessed panel (y: 0.495 .. MOLD_TOP)
     var bezelSh = rectXZ(0, 0, 2.74, 1.78, 0.082);
     bezelSh.holes.push(rectXZ(0, 0, 2.18, 1.06, 0.055, true));
     for (var pj = 0; pj < ALL_PINS.length; pj++) {
-      bezelSh.holes.push(rectXZ(ALL_PINS[pj][0], ALL_PINS[pj][1], 0.058, 0.058, 0.007, true));
+      bezelSh.holes.push(rectXZ(ALL_PINS[pj][0], ALL_PINS[pj][1], 0.058, 0.058, 0, true));
     }
-    addMesh(gTop, extrudeY(bezelSh, MOLD_TOP - 0.495, 0.005, 0.005, 1, 5), M.moldTop, 0, 0.495, 0);
+    addMesh(gTop, extrudeY(bezelSh, MOLD_TOP - 0.495, 0.005, 0.005, 1, 4), M.moldTop, 0, 0.495, 0);
 
     // 4) Central top structural waffle cooling/stiffening ribs inside top recess (y: 0.495..0.517)
-    var wafLong = chamferBlock(2.12, 0.022, 0.026, 0.003, 0.005);
-    var wafCross = chamferBlock(0.026, 0.022, 1.02, 0.003, 0.005);
+    var wafLong = boxBlock(2.12, 0.022, 0.026);
+    var wafCross = boxBlock(0.026, 0.022, 1.02);
     for (var wz = -1; wz <= 1; wz++) {
       addMesh(gTop, wafLong, M.moldDark, 0, 0.494, wz * 0.28);
     }
@@ -1234,15 +1236,15 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
 
     // 5) 9 Hollow pin-shroud chimneys + molded header skirts framing each press-fit signal pin
     var chimSh = rectXZ(0, 0, 0.094, 0.094, 0.012);
-    chimSh.holes.push(rectXZ(0, 0, 0.056, 0.056, 0.007, true));
-    var chimGeo = extrudeY(chimSh, 0.086, 0.003, 0.003, 1, 4);
+    chimSh.holes.push(rectXZ(0, 0, 0.056, 0.056, 0, true));
+    var chimGeo = extrudeY(chimSh, 0.086, 0.003, 0.003, 1, 1);
     for (var pk = 0; pk < ALL_PINS.length; pk++) {
       addMesh(gTop, chimGeo, M.moldDark, ALL_PINS[pk][0], MOLD_TOP - 0.002, ALL_PINS[pk][1]);
     }
 
     // Low connector-bank tie rails joining neighboring pin chimneys
-    var tieA = chamferBlock(0.56, 0.034, 0.118, 0.004, 0.012);
-    var tieB = chamferBlock(0.32, 0.034, 0.118, 0.004, 0.012);
+    var tieA = chamferBlock(0.56, 0.034, 0.118, 0.004, 0.012, 2);
+    var tieB = chamferBlock(0.32, 0.034, 0.118, 0.004, 0.012, 2);
     addMesh(gTop, tieA, M.moldTop, -0.80, MOLD_TOP - 0.004, -0.73);
     addMesh(gTop, tieB, M.moldTop, 1.00, MOLD_TOP - 0.004, -0.73);
     addMesh(gTop, tieA, M.moldTop, -0.80, MOLD_TOP - 0.004, 0.73);
@@ -1251,8 +1253,8 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
     var standSh = new THREE.Shape();
     standSh.absarc(0, 0, 0.076, 0, Math.PI * 2, false);
     standSh.holes.push(holeCircleXZ(0, 0, 0.044));
-    var standGeo = extrudeY(standSh, 0.072, 0.004, 0.004, 1, 14);
-    var insertGeo = bushingGeo(0.028, 0.043, 0.070, 0.052, 0.012, 12);
+    var standGeo = extrudeY(standSh, 0.072, 0.004, 0.004, 1, 8);
+    var insertGeo = bushingGeo(0.028, 0.043, 0.070, 0.052, 0.012, 10);
     var standPts = [
       [-1.12, -0.38], [1.12, -0.38], [-1.12, 0.38], [1.12, 0.38]
     ];
@@ -1272,35 +1274,35 @@ window.GEMINI_MODELS.edrv_mod = function (THREE) {
       new THREE.Vector2(0.050, 0.120), new THREE.Vector2(0.036, 0.148),
       new THREE.Vector2(0.018, 0.160), new THREE.Vector2(0.001, 0.164)
     ];
-    addMesh(gTop, new THREE.LatheGeometry(postPtsA, 14), M.moldDark, -0.30, 0.494, -0.44);
-    addMesh(gTop, new THREE.LatheGeometry(postPtsB, 14), M.moldDark, 0.38, 0.494, 0.44);
+    addMesh(gTop, new THREE.LatheGeometry(postPtsA, 12), M.moldDark, -0.30, 0.494, -0.44);
+    addMesh(gTop, new THREE.LatheGeometry(postPtsB, 12), M.moldDark, 0.38, 0.494, 0.44);
 
     // 8) 2 Mold transfer-gate / silicone potting fill-port ring bosses on top deck
     var portSh = new THREE.Shape();
     portSh.absarc(0, 0, 0.064, 0, Math.PI * 2, false);
     portSh.holes.push(holeCircleXZ(0, 0, 0.038));
-    var portGeo = extrudeY(portSh, 0.018, 0.003, 0.003, 1, 14);
-    var plugGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.010, 12);
+    var portGeo = extrudeY(portSh, 0.018, 0.003, 0.003, 1, 8);
+    var plugGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.010, 10);
     addMesh(gTop, portGeo, M.moldTop, -0.18, 0.494, 0.14);
     addMesh(gTop, plugGeo, M.moldDark, -0.18, 0.500, 0.14);
     addMesh(gTop, portGeo, M.moldTop, 0.18, 0.494, -0.14);
     addMesh(gTop, plugGeo, M.moldDark, 0.18, 0.500, -0.14);
 
     // 9) Side registration tabs & beveled gripping ribs along outer upper cover rim
-    var topLatch = chamferBlock(0.11, 0.036, 0.024, 0.003, 0.005);
+    var topLatch = boxBlock(0.11, 0.036, 0.024);
     for (var tl = 0; tl < latchXs.length; tl++) {
       addMesh(gTop, topLatch, M.moldDark, latchXs[tl], MOLD_SPLIT + 0.012, -0.945);
       addMesh(gTop, topLatch, M.moldDark, latchXs[tl], MOLD_SPLIT + 0.012, 0.945);
     }
-    var sideGrip = chamferBlock(0.026, 0.14, 0.036, 0.003, 0.005);
+    var sideGrip = boxBlock(0.026, 0.14, 0.036);
     for (var sg = 0; sg < ribXs.length; sg++) {
       addMesh(gTop, sideGrip, M.moldTop, ribXs[sg], 0.34, -0.946);
       addMesh(gTop, sideGrip, M.moldTop, ribXs[sg], 0.34, 0.946);
     }
 
     // 10) Underside internal cross-ribs (visible when lid explodes upward, clear of clips & terminals)
-    var underRibX = chamferBlock(2.44, 0.026, 0.028, 0.003, 0.005);
-    var underRibZ = chamferBlock(0.028, 0.026, 1.24, 0.003, 0.005);
+    var underRibX = boxBlock(2.44, 0.026, 0.028);
+    var underRibZ = boxBlock(0.028, 0.026, 1.24);
     addMesh(gTop, underRibX, M.moldDark, 0, 0.322, -0.26);
     addMesh(gTop, underRibX, M.moldDark, 0, 0.322, 0.26);
     for (var uz = -2; uz <= 2; uz++) {
