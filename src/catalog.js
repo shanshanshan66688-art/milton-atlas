@@ -40,14 +40,15 @@ const CATS=[
    {name:'小型模块化反应堆',en:'Small modular reactor',status:'planned',path:['小堆电站','一体化反应堆模块','堆芯','燃料组件']}]},
  {id:'consumer',name:'消费电子',en:'CONSUMER ELECTRONICS',note:'拆机资料最多，最适合练手。',topics:[
    {id:'foldable',name:'折叠屏手机',en:'Foldable phone',status:'live',path:['整机','铰链','柔性屏','超薄玻璃']},
-   {id:'glasses',name:'智能眼镜',en:'AI / AR glasses',status:'live',path:['整机','光波导','微显示屏','镜腿电池']}]},
+   {id:'glasses',name:'智能眼镜',en:'AI / AR glasses',status:'live',path:['整机','光波导','微显示屏','镜腿电池']},
+   {name:'手机影像模组',en:'Smartphone camera module',status:'planned',path:['后置影像模组','潜望式长焦','CMOS 图像传感器','镜头组']}]},
  {id:'med',name:'医疗器械',en:'MEDICAL DEVICES',note:'结构件不起眼，产能却卡得很死。',topics:[
    {name:'预充式注射笔',en:'Autoinjector pen',id:'pen',status:'live',path:['注射笔','卡式瓶','胶塞','弹簧与注塑件']},
    {name:'CT 机',en:'CT scanner',id:'ct',status:'live',path:['整机','球管','探测器','滑环']},
    {id:'cgm',name:'连续血糖监测仪',en:'Continuous glucose monitor',status:'live',path:['传感器贴片','酶电极','发射器','施针器']},
    {id:'usprobe',name:'超声探头',en:'Ultrasound probe',status:'live',path:['探头','压电阵列','匹配层与声透镜','线缆与连接器']},
    {id:'ipump',name:'胰岛素贴片泵',en:'Insulin patch pump',status:'live',path:['贴片泵','泵送机构','储药器','控制板']},
-   {name:'电子内窥镜',en:'Video endoscope',status:'planned',path:['内窥镜','插入管与弯曲段','先端部','操作部']}]}
+   {id:'endo',name:'电子内窥镜',en:'Video endoscope',status:'live',path:['内窥镜','插入管与弯曲段','先端部','操作部']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
