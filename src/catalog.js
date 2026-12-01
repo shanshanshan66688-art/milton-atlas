@@ -34,14 +34,15 @@ const CATS=[
    {id:'transformer',name:'大型电力变压器',en:'Power transformer',status:'live',path:['整机','铁芯与取向硅钢','绕组','套管与分接开关']},
    {name:'储能集装箱',en:'Grid battery container',id:'bess',status:'live',path:['集装箱','电池簇','变流器','液冷机组']},
    {name:'光伏组件',en:'Solar module',id:'solar',status:'live',path:['组件','电池片','硅片','银浆与玻璃']},
-   {name:'海上风电机组',en:'Offshore wind turbine',status:'planned',path:['整机','机舱','主轴承与齿轮箱','叶片']}]},
+   {name:'海上风电机组',en:'Offshore wind turbine',id:'offwind',status:'live',path:['整机','机舱','主轴承与齿轮箱','叶片']}]},
  {id:'consumer',name:'消费电子',en:'CONSUMER ELECTRONICS',note:'拆机资料最多，最适合练手。',topics:[
    {id:'foldable',name:'折叠屏手机',en:'Foldable phone',status:'live',path:['整机','铰链','柔性屏','超薄玻璃']},
    {id:'glasses',name:'智能眼镜',en:'AI / AR glasses',status:'live',path:['整机','光波导','微显示屏','镜腿电池']}]},
  {id:'med',name:'医疗器械',en:'MEDICAL DEVICES',note:'结构件不起眼，产能却卡得很死。',topics:[
    {name:'预充式注射笔',en:'Autoinjector pen',id:'pen',status:'live',path:['注射笔','卡式瓶','胶塞','弹簧与注塑件']},
    {name:'CT 机',en:'CT scanner',id:'ct',status:'live',path:['整机','球管','探测器','滑环']},
-   {id:'cgm',name:'连续血糖监测仪',en:'Continuous glucose monitor',status:'live',path:['传感器贴片','酶电极','发射器','施针器']}]}
+   {id:'cgm',name:'连续血糖监测仪',en:'Continuous glucose monitor',status:'live',path:['传感器贴片','酶电极','发射器','施针器']},
+   {name:'超声探头',en:'Ultrasound probe',status:'planned',path:['探头','压电阵列','匹配层与声透镜','线缆与连接器']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
