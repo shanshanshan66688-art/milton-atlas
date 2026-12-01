@@ -36,7 +36,7 @@ const CATS=[
    {name:'储能集装箱',en:'Grid battery container',id:'bess',status:'live',path:['集装箱','电池簇','变流器','液冷机组']},
    {name:'光伏组件',en:'Solar module',id:'solar',status:'live',path:['组件','电池片','硅片','银浆与玻璃']},
    {name:'海上风电机组',en:'Offshore wind turbine',id:'offwind',status:'live',path:['整机','机舱','主轴承与齿轮箱','叶片']},
-   {name:'柔性直流换流站',en:'VSC-HVDC converter station',status:'planned',path:['换流站','换流阀','子模块','压接式 IGBT']}]},
+   {id:'hvdc',name:'柔性直流换流站',en:'VSC-HVDC converter station',status:'live',path:['换流站','换流阀','子模块','压接式 IGBT']}]},
  {id:'consumer',name:'消费电子',en:'CONSUMER ELECTRONICS',note:'拆机资料最多，最适合练手。',topics:[
    {id:'foldable',name:'折叠屏手机',en:'Foldable phone',status:'live',path:['整机','铰链','柔性屏','超薄玻璃']},
    {id:'glasses',name:'智能眼镜',en:'AI / AR glasses',status:'live',path:['整机','光波导','微显示屏','镜腿电池']}]},
@@ -44,7 +44,8 @@ const CATS=[
    {name:'预充式注射笔',en:'Autoinjector pen',id:'pen',status:'live',path:['注射笔','卡式瓶','胶塞','弹簧与注塑件']},
    {name:'CT 机',en:'CT scanner',id:'ct',status:'live',path:['整机','球管','探测器','滑环']},
    {id:'cgm',name:'连续血糖监测仪',en:'Continuous glucose monitor',status:'live',path:['传感器贴片','酶电极','发射器','施针器']},
-   {id:'usprobe',name:'超声探头',en:'Ultrasound probe',status:'live',path:['探头','压电阵列','匹配层与声透镜','线缆与连接器']}]}
+   {id:'usprobe',name:'超声探头',en:'Ultrasound probe',status:'live',path:['探头','压电阵列','匹配层与声透镜','线缆与连接器']},
+   {name:'胰岛素贴片泵',en:'Insulin patch pump',status:'planned',path:['贴片泵','泵送机构','储药器','控制板']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
