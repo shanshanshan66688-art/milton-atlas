@@ -103,7 +103,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     glassAr: mat(0x7cc0f2, 0.18, 0.05, { transparent: true, opacity: 0.28, depthWrite: false })
   };
 
-  // Core geometry helpers
+  // Core geometry helpers (lightweight tessellation for <80k total triangles)
   function add(parent, geo, material, x, y, z, rx, ry, rz) {
     var m = new THREE.Mesh(geo, material);
     if (x || y || z) m.position.set(x || 0, y || 0, z || 0);
@@ -113,7 +113,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
   }
 
   function box(w, h, d) { return new THREE.BoxGeometry(w, h, d); }
-  function cyl(r1, r2, h, seg) { return new THREE.CylinderGeometry(r1, r2, h, seg || 14); }
+  function cyl(r1, r2, h, seg) { return new THREE.CylinderGeometry(r1, r2, h, seg || 12); }
 
   function addBoxes(p, material, list) {
     for (var i = 0; i < list.length; i++) {
@@ -130,19 +130,24 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     return s;
   }
 
-  function rrShape(w, h, r) {
-    var s = new THREE.Shape(), x = w * 0.5, y = h * 0.5;
-    var cr = Math.min(r || 0, x * 0.48, y * 0.48);
-    if (cr <= 0.0005) {
-      s.moveTo(-x, -y); s.lineTo(x, -y); s.lineTo(x, y); s.lineTo(-x, y); s.closePath();
-    } else {
-      s.moveTo(-x + cr, -y);
-      s.lineTo(x - cr, -y); s.absarc(x - cr, -y + cr, cr, -HPI, 0, false);
-      s.lineTo(x, y - cr); s.absarc(x - cr, y - cr, cr, 0, HPI, false);
-      s.lineTo(-x + cr, y); s.absarc(-x + cr, y - cr, cr, HPI, PI, false);
-      s.lineTo(-x, -y + cr); s.absarc(-x + cr, -y + cr, cr, PI, PI * 1.5, false);
+  function arcPts(cx, cy, r, a0, a1, seg, includeEnd) {
+    var pts = [], n = Math.max(2, seg || 12), end = includeEnd ? n : n - 1;
+    for (var i = 0; i <= end; i++) {
+      var a = a0 + (a1 - a0) * (i / n);
+      pts.push([cx + C(a) * r, cy + S(a) * r]);
     }
-    return s;
+    return pts;
+  }
+
+  function rrShape(w, h, r, isPath) {
+    var x = w * 0.5, y = h * 0.5;
+    var cr = Math.min(r || 0, x * 0.45, y * 0.45);
+    var pts = cr <= 0.0005
+      ? [[-x, -y], [x, -y], [x, y], [-x, y]]
+      : [[-x + cr, -y], [x - cr, -y], [x, -y + cr], [x, y - cr],
+         [x - cr, y], [-x + cr, y], [-x, y - cr], [-x, -y + cr]];
+    if (isPath) pts.reverse();
+    return polyShape(pts, isPath);
   }
 
   function extZ(shape, depth, bev, seg, bevSize) {
@@ -150,7 +155,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var g = new THREE.ExtrudeGeometry(shape, {
       depth: depth, bevelEnabled: b > 0.0004,
       bevelThickness: b, bevelSize: bevSize || b,
-      bevelSegments: 1, curveSegments: seg || 8
+      bevelSegments: 1, curveSegments: seg || 4
     });
     g.translate(0, 0, -depth * 0.5);
     return g;
@@ -162,28 +167,31 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     return g;
   }
 
-  function frameGeo(oW, oH, oR, iW, iH, iR, depth, bev, seg) {
-    var s = rrShape(oW, oH, oR);
-    s.holes.push(rrShape(iW, iH, iR));
-    return extY(s, depth, bev || 0, seg || 6);
+  function frameGeo(oW, oH, oR, iW, iH, iR, depth, bev) {
+    var s = rrShape(oW, oH, oR, false);
+    s.holes.push(rrShape(iW, iH, iR, true));
+    return extY(s, depth, bev || 0, 2);
   }
 
   function chamferBox(w, h, d, ch, cornerR) {
-    var c = Math.min(ch || 0.006, w * 0.2, h * 0.2, d * 0.2);
-    return extZ(rrShape(w - c * 2, h - c * 2, Math.max(0, (cornerR || c) - c)), d - c * 2, c, 6);
+    var c = Math.min(ch || 0.005, w * 0.2, h * 0.2, d * 0.2);
+    var cr = Math.max(0, (cornerR || 0) - c);
+    return extZ(rrShape(w - c * 2, h - c * 2, cr, false), d - c * 2, c, 2);
+  }
+
+  function latheGeo(pts, seg) {
+    var v = [];
+    for (var i = 0; i < pts.length; i++) v.push(new THREE.Vector2(pts[i][0], pts[i][1]));
+    return new THREE.LatheGeometry(v, seg || 14);
   }
 
   function ringGeo(rIn, rOut, h, seg, bev) {
-    var b = Math.min(bev || 0, (rOut - rIn) * 0.22, h * 0.22);
-    var ro = rOut - b, ri = rIn + b;
-    var s = new THREE.Shape();
-    s.absarc(0, 0, ro, 0, PI2, false);
-    if (ri > 0.001) {
-      var p = new THREE.Path();
-      p.absarc(0, 0, ri, 0, PI2, true);
-      s.holes.push(p);
-    }
-    return extY(s, h - b * 2, b, seg || 16);
+    var b = Math.min(bev || 0, (rOut - rIn) * 0.22, h * 0.22), hh = h * 0.5;
+    var pts = b > 0.0004
+      ? [[rIn + b, -hh], [rOut - b, -hh], [rOut, -hh + b], [rOut, hh - b],
+         [rOut - b, hh], [rIn + b, hh], [rIn, hh - b], [rIn, -hh + b], [rIn + b, -hh]]
+      : [[rIn, -hh], [rOut, -hh], [rOut, hh], [rIn, hh], [rIn, -hh]];
+    return latheGeo(pts, seg || 14);
   }
 
   function ringZ(rIn, rOut, h, seg, bev) {
@@ -195,14 +203,16 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
   function arcSectorGeo(rIn, rOut, a0, a1, h, seg, bev) {
     var b = Math.min(bev || 0, (rOut - rIn) * 0.2, h * 0.2);
     var ro = rOut - b, ri = rIn + b, da = b / Math.max(0.05, ro);
-    var s0 = a0 + da, s1 = a1 - da, s = new THREE.Shape();
-    s.moveTo(C(s0) * ri, S(s0) * ri);
-    s.lineTo(C(s0) * ro, S(s0) * ro);
-    s.absarc(0, 0, ro, s0, s1, false);
-    s.lineTo(C(s1) * ri, S(s1) * ri);
-    s.absarc(0, 0, ri, s1, s0, true);
-    s.closePath();
-    return extY(s, h - b * 2, b, seg || 10);
+    var s0 = a0 + da, s1 = a1 - da, n = Math.max(2, seg || 6), pts = [];
+    for (var i = 0; i <= n; i++) {
+      var a = s0 + (s1 - s0) * (i / n);
+      pts.push([C(a) * ro, S(a) * ro]);
+    }
+    for (var j = n; j >= 0; j--) {
+      var a2 = s0 + (s1 - s0) * (j / n);
+      pts.push([C(a2) * ri, S(a2) * ri]);
+    }
+    return extY(polyShape(pts), h - b * 2, b, 2);
   }
 
   function arcZ(rIn, rOut, a0, a1, h, seg, bev) {
@@ -211,14 +221,8 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     return g;
   }
 
-  function latheGeo(pts, seg) {
-    var v = [];
-    for (var i = 0; i < pts.length; i++) v.push(new THREE.Vector2(pts[i][0], pts[i][1]));
-    return new THREE.LatheGeometry(v, seg || 16);
-  }
-
   function taperGussetGeo(len, h, thick) {
-    return extZ(polyShape([[0, 0], [len, 0], [len, h * 0.14], [len * 0.16, h], [0, h]]), thick, 0, 4);
+    return extZ(polyShape([[0, 0], [len, 0], [len, h * 0.14], [len * 0.16, h], [0, h]]), thick, 0, 2);
   }
 
   // Custom BufferGeometry for trapezoidal beveled wedge ribs
@@ -242,31 +246,27 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
   }
 
   // Fastener & electronic micro-part helpers
-  var boltHeadGeo = cyl(1, 1, 1, 10);
+  var boltHeadGeo = cyl(1, 1, 1, 8);
   var boltRecessGeo = cyl(0.55, 0.55, 0.35, 6);
-  var washerGeo = cyl(1.32, 1.32, 0.22, 10);
 
   function addBolt(parent, x, y, z, r, h, rx, ry, rz, material) {
     var g = new THREE.Group();
     g.position.set(x, y, z);
     if (rx || ry || rz) g.rotation.set(rx || 0, ry || 0, rz || 0);
-    var specs = [
-      [boltHeadGeo, material || M.steel, h * 0.5],
-      [boltRecessGeo, M.baseDark, h * 0.92],
-      [washerGeo, M.aluRaw, h * 0.11]
-    ];
-    for (var i = 0; i < 3; i++) {
-      var m = new THREE.Mesh(specs[i][0], specs[i][1]);
-      m.scale.set(r, h, r);
-      m.position.y = specs[i][2];
-      g.add(m);
-    }
+    var m1 = new THREE.Mesh(boltHeadGeo, material || M.steel);
+    m1.scale.set(r, h, r);
+    m1.position.y = h * 0.5;
+    g.add(m1);
+    var m2 = new THREE.Mesh(boltRecessGeo, M.baseDark);
+    m2.scale.set(r, h, r);
+    m2.position.y = h * 0.92;
+    g.add(m2);
     parent.add(g);
     return g;
   }
 
   function addDowel(parent, x, y, z, r, h, rx, ry, rz) {
-    return add(parent, cyl(r, r, h, 10), M.steel, x, y, z, rx, ry, rz);
+    return add(parent, cyl(r, r, h, 8), M.steel, x, y, z, rx, ry, rz);
   }
 
   function addSmd(parent, x, y, z, w, h, d, rotY, bodyMat) {
@@ -285,9 +285,9 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var g = new THREE.Group();
     g.position.set(x, y, z);
     if (rotY) g.rotation.y = rotY;
-    add(g, chamferBox(w, h, d, h * 0.15, h * 0.2), M.polymer, 0, h * 0.5, 0);
-    add(g, cyl(w * 0.08, w * 0.08, h * 0.12, 8), M.aluMatte, -w * 0.30, h * 1.02, -d * 0.30);
-    var n = pinsPerSide || 4, pinG = box(w * 0.14, h * 0.35, (d * 0.72) / (n * 1.9));
+    add(g, chamferBox(w, h, d, h * 0.14, 0), M.polymer, 0, h * 0.5, 0);
+    add(g, cyl(w * 0.08, w * 0.08, h * 0.12, 6), M.aluMatte, -w * 0.30, h * 1.02, -d * 0.30);
+    var n = pinsPerSide || 3, pinG = box(w * 0.14, h * 0.35, (d * 0.72) / (n * 1.9));
     for (var i = 0; i < n; i++) {
       var pz = -d * 0.34 + (n > 1 ? (i / (n - 1)) * d * 0.68 : 0);
       add(g, pinG, M.aluRaw, -w * 0.54, h * 0.18, pz);
@@ -300,7 +300,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
   function addCable(parent, pts, r, material, segs) {
     var v = [];
     for (var i = 0; i < pts.length; i++) v.push(new THREE.Vector3(pts[i][0], pts[i][1], pts[i][2]));
-    return add(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v), segs || 22, r, 6, false), material);
+    return add(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v), segs || 12, r, 5, false), material);
   }
 
   // 1. BASE — Common CNC Optical & Mechanical Mounting Baseplate
@@ -313,13 +313,11 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [1.72, 0.50], [0.96, 0.50], [0.84, 1.04], [-0.14, 1.04],
       [-0.34, 0.78], [-1.52, 0.78], [-1.66, 0.62], [-1.66, -0.62]
     ]);
-    var encHole = new THREE.Path();
-    encHole.absarc(XP, -ZP, 0.255, 0, PI2, true);
-    deckShape.holes.push(encHole);
+    deckShape.holes.push(polyShape(arcPts(XP, -ZP, 0.255, PI2, 0, 14, false), true));
     deckShape.holes.push(polyShape([[0.08, -0.26], [0.60, -0.26], [0.60, 0.26], [0.08, 0.26]], true));
 
     var deckH = Y_DECK_TOP - Y_DECK_BOT;
-    add(grp, extY(deckShape, deckH - 0.024, 0.012, 14), M.baseAnod, 0, (Y_DECK_TOP + Y_DECK_BOT) * 0.5, 0);
+    add(grp, extY(deckShape, deckH - 0.024, 0.012, 4), M.baseAnod, 0, (Y_DECK_TOP + Y_DECK_BOT) * 0.5, 0);
 
     // Underside stiffener ribs & encoder protective arch skirt
     var ribY = Y_DECK_BOT - 0.032;
@@ -331,11 +329,11 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [0.045, 0.064, 0.92, 1.70, ribY, 0], [0.045, 0.064, 1.36, -1.56, ribY, 0],
       [1.38, 0.064, 0.045, -0.88, ribY, -0.70], [1.38, 0.064, 0.045, -0.88, ribY, 0.70]
     ]);
-    add(grp, arcSectorGeo(0.45, 0.50, -PI * 0.25, PI * 1.25, 0.068, 16, 0.004), M.baseDark, XP, ribY, ZP);
+    add(grp, arcSectorGeo(0.45, 0.50, -PI * 0.25, PI * 1.25, 0.068, 10, 0.004), M.baseDark, XP, ribY, ZP);
 
     // 6 Vibration-isolation mounting feet & flange bolts
     var feet = [[-1.48, -0.62], [-1.48, 0.62], [0.72, -0.92], [0.72, 0.92], [1.62, -0.38], [1.62, 0.38]];
-    var footAlu = cyl(0.095, 0.105, 0.08, 12), footRub = cyl(0.088, 0.096, 0.042, 12);
+    var footAlu = cyl(0.095, 0.105, 0.08, 10), footRub = cyl(0.088, 0.096, 0.042, 10);
     for (var fi = 0; fi < feet.length; fi++) {
       var fx = feet[fi][0], fz = feet[fi][1];
       add(grp, footAlu, M.aluMatte, fx, Y_DECK_BOT - 0.09, fz);
@@ -348,9 +346,9 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [0.210, -0.52], [0.255, -0.52], [0.255, 0.152], [0.246, 0.160],
       [0.218, 0.160], [0.210, 0.152], [0.210, -0.012], [0.188, -0.018],
       [0.188, -0.342], [0.210, -0.348], [0.210, -0.52]
-    ], 16), M.aluRaw, XP, 0, ZP);
-    add(grp, ringGeo(0.255, 0.495, 0.080, 16, 0.008), M.baseAnod, XP, -0.48, ZP);
-    add(grp, ringGeo(0.585, 0.640, 0.068, 16, 0.008), M.baseDark, XP, -0.486, ZP);
+    ], 14), M.aluRaw, XP, 0, ZP);
+    add(grp, ringGeo(0.255, 0.495, 0.080, 14, 0.008), M.baseAnod, XP, -0.48, ZP);
+    add(grp, ringGeo(0.585, 0.640, 0.068, 14, 0.008), M.baseDark, XP, -0.486, ZP);
 
     var gusGeo = taperGussetGeo(0.14, 0.11, 0.028);
     for (var gi = 0; gi < 6; gi++) {
@@ -363,24 +361,22 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     add(grp, chamferBox(0.32, 0.05, 0.68, 0.006, 0.012), M.baseDark, -0.09, Y_DECK_TOP + 0.025, 0);
     var bafGeo = wedgeRibGeo(0.60, 0.085, 0.018, 0.004);
     for (var bi = 0; bi < 5; bi++) add(grp, bafGeo, M.polymer, -0.20 + bi * 0.055, Y_DECK_TOP + 0.048, 0, 0, HPI, 0);
-    add(grp, chamferBox(0.58, 0.026, 0.58, 0.004, 0.01), M.polymer, XG, Y_DECK_BOT - 0.015, 0);
+    add(grp, box(0.58, 0.026, 0.58), M.polymer, XG, Y_DECK_BOT - 0.015, 0);
 
     // Twin CNC-Machined Galvo A-Frame Pillow-Block Stanchions
-    var stShape = new THREE.Shape();
-    stShape.moveTo(-0.34, Y_DECK_TOP); stShape.lineTo(0.34, Y_DECK_TOP);
-    stShape.lineTo(0.34, Y_DECK_TOP + 0.10); stShape.lineTo(0.21, YG);
-    stShape.absarc(0, YG, 0.21, 0, PI, false);
-    stShape.lineTo(-0.34, Y_DECK_TOP + 0.10); stShape.closePath();
-    var stBore = new THREE.Path();
-    stBore.absarc(0, YG, 0.136, 0, PI2, true);
-    stShape.holes.push(stBore);
+    var stPts = [[-0.34, Y_DECK_TOP], [0.34, Y_DECK_TOP], [0.34, Y_DECK_TOP + 0.10]];
+    var stArc = arcPts(0, YG, 0.21, 0, PI, 8, true);
+    for (var ai = 0; ai < stArc.length; ai++) stPts.push(stArc[ai]);
+    stPts.push([-0.34, Y_DECK_TOP + 0.10]);
+    var stShape = polyShape(stPts);
+    stShape.holes.push(polyShape(arcPts(0, YG, 0.136, PI2, 0, 14, false), true));
     stShape.holes.push(polyShape([
       [-0.15, Y_DECK_TOP + 0.12], [0.15, Y_DECK_TOP + 0.12], [0.08, YG - 0.24], [-0.08, YG - 0.24]
     ], true));
 
-    var stGeo = extZ(stShape, 0.16, 0.010, 14);
+    var stGeo = extZ(stShape, 0.16, 0.010, 2);
     var stSideRib = taperGussetGeo(0.14, 0.52, 0.028);
-    var clampBoss = chamferBox(0.09, 0.08, 0.12, 0.005, 0.008);
+    var clampBoss = chamferBox(0.09, 0.08, 0.12, 0.005, 0);
     var clampSlot = box(0.014, 0.095, 0.13);
     for (var si = -1; si <= 1; si += 2) {
       var sz = si * 0.47;
@@ -388,9 +384,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       add(grp, stSideRib, M.baseAnod, XG + 0.28, Y_DECK_TOP, sz);
       add(grp, stSideRib, M.baseAnod, XG - 0.28, Y_DECK_TOP, sz, 0, PI, 0);
       for (var bx = -1; bx <= 1; bx += 2) {
-        for (var bz = -1; bz <= 1; bz += 2) {
-          addBolt(grp, XG + bx * 0.28, Y_DECK_TOP + 0.10, sz + bz * 0.045, 0.020, 0.022);
-        }
+        addBolt(grp, XG + bx * 0.28, Y_DECK_TOP + 0.10, sz, 0.022, 0.022);
       }
       add(grp, clampBoss, M.aluRaw, XG, YG + 0.215, sz);
       add(grp, clampSlot, M.baseDark, XG, YG + 0.215, sz);
@@ -399,11 +393,11 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
 
     // Rear coil-housing structural support saddle & arc cradle
     add(grp, chamferBox(0.28, 0.61, 0.10, 0.008, 0.015), M.baseAnod, XG, -0.215, -0.82);
-    add(grp, arcZ(0.326, 0.365, PI * 1.18, PI * 1.82, 0.10, 12, 0.005), M.aluMatte, XG, YG, -0.82);
+    add(grp, arcZ(0.326, 0.365, PI * 1.18, PI * 1.82, 0.10, 8, 0.005), M.aluMatte, XG, YG, -0.82);
 
-    // Baseplate terminal strip, optical datum dowel pins
-    add(grp, chamferBox(0.40, 0.075, 0.11, 0.005, 0.008), M.polymer, 0.34, Y_DECK_TOP + 0.037, 0.90);
-    var termPin = cyl(0.016, 0.016, 0.024, 8);
+    // Baseplate terminal strip & optical datum dowel pins
+    add(grp, chamferBox(0.40, 0.075, 0.11, 0.005, 0), M.polymer, 0.34, Y_DECK_TOP + 0.037, 0.90);
+    var termPin = cyl(0.016, 0.016, 0.024, 6);
     for (var ti = 0; ti < 6; ti++) add(grp, termPin, M.brass, 0.19 + ti * 0.06, Y_DECK_TOP + 0.082, 0.90);
     addDowel(grp, -0.26, Y_DECK_TOP + 0.04, 0.68, 0.016, 0.08);
     addDowel(grp, -0.26, Y_DECK_TOP + 0.04, -0.68, 0.016, 0.08);
@@ -420,7 +414,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
         add(grp, stOffGeo, M.brass, XM + mx * 0.36, Y_PED + 0.002, ZM + mz * 0.38);
       }
     }
-    add(grp, chamferBox(0.10, 0.035, 0.18, 0.004, 0.006), M.aluMatte, 0.86, Y_DECK_TOP + 0.018, ZM);
+    add(grp, box(0.10, 0.035, 0.18), M.aluMatte, 0.86, Y_DECK_TOP + 0.018, ZM);
 
     return grp;
   }
@@ -439,15 +433,13 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       octPts.push([C(a) * rVert, S(a) * rVert]);
     }
     var octShape = polyShape(octPts);
-    var bore = new THREE.Path();
-    bore.absarc(0, 0, 0.138, 0, PI2, true);
-    octShape.holes.push(bore);
-    add(grp, extY(octShape, bodyH - 0.040, 0.020, 14, 0.016), M.aluMatte, 0, yMid, 0);
+    octShape.holes.push(polyShape(arcPts(0, 0, 0.138, PI2, 0, 14, false), true));
+    add(grp, extY(octShape, bodyH - 0.040, 0.020, 2, 0.016), M.aluMatte, 0, yMid, 0);
 
     // 8 Coated reflective mirror facets + backing shims + vertex absorber strips
     var facetW = 2 * rFlat * Math.tan(PI / nFacets) - 0.042, facetH = bodyH - 0.064;
     var shimGeo = box(facetW + 0.016, facetH + 0.014, 0.008);
-    var mirrorGeo = chamferBox(facetW, facetH, 0.016, 0.003, 0.004);
+    var mirrorGeo = chamferBox(facetW, facetH, 0.016, 0.003, 0);
     var cornerStripGeo = box(0.026, bodyH - 0.036, 0.018);
     for (var fi = 0; fi < nFacets; fi++) {
       var fa = fi * PI2 / nFacets, va = (fi + 0.5) * PI2 / nFacets;
@@ -457,16 +449,16 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     }
 
     // Upper & lower shroud rings, 8 balance pockets & 2 brass set screws
-    add(grp, ringGeo(0.245, 0.450, 0.022, 16, 0.005), M.aluRaw, 0, yTop + 0.006, 0);
-    add(grp, ringGeo(0.320, 0.415, 0.016, 16, 0.003), M.baseDark, 0, yTop + 0.016, 0);
-    add(grp, ringGeo(0.150, 0.435, 0.016, 16, 0.004), M.aluRaw, 0, yBot - 0.004, 0);
+    add(grp, ringGeo(0.245, 0.450, 0.022, 16, 0.004), M.aluRaw, 0, yTop + 0.006, 0);
+    add(grp, ringGeo(0.320, 0.415, 0.016, 16, 0), M.baseDark, 0, yTop + 0.016, 0);
+    add(grp, ringGeo(0.150, 0.435, 0.016, 16, 0.003), M.aluRaw, 0, yBot - 0.004, 0);
 
-    var pocketGeo = cyl(0.038, 0.036, 0.014, 10);
+    var pocketGeo = cyl(0.038, 0.036, 0.014, 8);
     for (var pi = 0; pi < 8; pi++) {
       var pa = pi * PI / 4;
       add(grp, pocketGeo, M.baseDark, C(pa) * 0.368, yTop + 0.018, S(pa) * 0.368);
     }
-    var balGeo = cyl(0.022, 0.022, 0.026, 10), balA = [0.42, 2.55];
+    var balGeo = cyl(0.022, 0.022, 0.026, 8), balA = [0.42, 2.55];
     for (var bi = 0; bi < 2; bi++) add(grp, balGeo, M.brass, C(balA[bi]) * 0.368, yTop + 0.024, S(balA[bi]) * 0.368);
 
     // Central stainless clamping flange, tapered collet & 6 M3 bolts
@@ -474,7 +466,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [0.138, yTop - 0.005], [0.265, yTop - 0.005], [0.265, yTop + 0.044], [0.248, yTop + 0.060],
       [0.165, yTop + 0.060], [0.150, yTop + 0.088], [0.095, yTop + 0.088], [0.095, yTop + 0.050],
       [0.138, yTop + 0.050], [0.138, yTop - 0.005]
-    ], 16), M.steel, 0, 0, 0);
+    ], 14), M.steel, 0, 0, 0);
     add(grp, cyl(0.092, 0.092, 0.024, 12), M.baseAnod, 0, yTop + 0.072, 0);
     add(grp, cyl(0.036, 0.036, 0.012, 6), M.baseDark, 0, yTop + 0.082, 0);
     for (var si = 0; si < 6; si++) {
@@ -490,15 +482,15 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     stator.position.set(XP, 0, ZP);
     var nSlots = 12, yCoreMid = -0.24, coreH = 0.25;
 
-    add(stator, ringGeo(0.259, 0.342, coreH, 16, 0.005), M.lamSteel, 0, yCoreMid, 0);
-    var lamBand = ringGeo(0.338, 0.346, 0.008, 16, 0);
-    for (var li = -2; li <= 2; li++) add(stator, lamBand, M.baseDark, 0, yCoreMid + li * 0.044, 0);
+    add(stator, ringGeo(0.259, 0.342, coreH, 14, 0.004), M.lamSteel, 0, yCoreMid, 0);
+    var lamBand = ringGeo(0.338, 0.346, 0.008, 14, 0);
+    for (var li = -1; li <= 1; li++) add(stator, lamBand, M.baseDark, 0, yCoreMid + li * 0.072, 0);
 
     var stemGeo = box(0.115, coreH, 0.042);
-    var shoeGeo = arcSectorGeo(0.440, 0.464, -0.21, 0.21, coreH, 6, 0.004);
+    var shoeGeo = arcSectorGeo(0.440, 0.464, -0.21, 0.21, coreH, 3, 0);
     var insGeo = box(0.095, 0.014, 0.096);
-    var coilCoreGeo = chamferBox(0.086, coreH + 0.036, 0.086, 0.010, 0.014);
-    var coilLoopGeo = new THREE.TorusGeometry(0.044, 0.007, 6, 12);
+    var coilCoreGeo = chamferBox(0.086, coreH + 0.036, 0.086, 0.008, 0);
+    var coilLoopGeo = new THREE.TorusGeometry(0.044, 0.007, 4, 8);
 
     for (var ti = 0; ti < nSlots; ti++) {
       var tGrp = new THREE.Group();
@@ -508,15 +500,16 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       add(tGrp, insGeo, M.polymer, 0.392, yCoreMid + coreH * 0.5 + 0.008, 0);
       add(tGrp, insGeo, M.polymer, 0.392, yCoreMid - coreH * 0.5 - 0.008, 0);
       add(tGrp, coilCoreGeo, M.copper, 0.392, yCoreMid, 0);
-      for (var wi = -1; wi <= 1; wi++) add(tGrp, coilLoopGeo, M.copperDark, 0.392 + wi * 0.024, yCoreMid, 0, 0, HPI, 0);
+      add(tGrp, coilLoopGeo, M.copperDark, 0.372, yCoreMid, 0, 0, HPI, 0);
+      add(tGrp, coilLoopGeo, M.copperDark, 0.412, yCoreMid, 0, 0, HPI, 0);
       stator.add(tGrp);
     }
 
     // Stator PCB busbar collector ring, 3 copper bus rings, 3 Hall ICs & 3-phase lead wires
-    add(stator, ringGeo(0.262, 0.455, 0.026, 16, 0.003), M.pcbGreen, 0, -0.422, 0);
+    add(stator, ringGeo(0.262, 0.455, 0.026, 14, 0.003), M.pcbGreen, 0, -0.422, 0);
     for (var bi = 0; bi < 3; bi++) {
       var br = 0.285 + bi * 0.027;
-      add(stator, ringGeo(br, br + 0.015, 0.010, 16, 0), M.copper, 0, -0.405, 0);
+      add(stator, ringGeo(br, br + 0.015, 0.010, 14, 0), M.copper, 0, -0.405, 0);
     }
     for (var hi = 0; hi < 3; hi++) {
       var ha = hi * PI2 / 3 + 0.25;
@@ -525,9 +518,9 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var phaseMats = [M.wireRed, M.wireYel, M.wireBlu];
     for (var pi = 0; pi < 3; pi++) {
       var zOff = (pi - 1) * 0.022;
-      addCable(stator, [[0.34, -0.425, 0.16 + zOff], [0.48, -0.445, 0.26 + zOff], [0.62, -0.455, 0.36 + zOff]], 0.0085, phaseMats[pi], 14);
+      addCable(stator, [[0.34, -0.425, 0.16 + zOff], [0.48, -0.445, 0.26 + zOff], [0.62, -0.455, 0.36 + zOff]], 0.0085, phaseMats[pi], 10);
     }
-    add(stator, chamferBox(0.055, 0.042, 0.092, 0.004, 0.006), M.polymer, 0.64, -0.455, 0.36);
+    add(stator, chamferBox(0.055, 0.042, 0.092, 0.004, 0), M.polymer, 0.64, -0.455, 0.36);
 
     // Outer-Rotor Steel Bell, 14 NdFeB Magnets & Spindle Shaft
     var rotor = new THREE.Group();
@@ -537,11 +530,11 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [0.545, 0.224], [0.145, 0.224], [0.145, 0.172], [0.500, 0.172],
       [0.515, 0.155], [0.515, -0.415]
     ], 16), M.steelDark, 0, 0, 0);
-    add(rotor, ringGeo(0.563, 0.571, 0.042, 16, 0.004), M.aluRaw, 0, -0.02, 0);
-    add(rotor, ringGeo(0.563, 0.571, 0.032, 16, 0.004), M.aluRaw, 0, -0.34, 0);
+    add(rotor, ringGeo(0.563, 0.571, 0.042, 16, 0.003), M.aluRaw, 0, -0.02, 0);
+    add(rotor, ringGeo(0.563, 0.571, 0.032, 16, 0.003), M.aluRaw, 0, -0.34, 0);
 
-    var vaneGeo = chamferBox(0.28, 0.016, 0.030, 0.003, 0.004);
-    var ventGeo = arcSectorGeo(0.22, 0.46, -0.22, 0.22, 0.012, 8, 0.002);
+    var vaneGeo = box(0.28, 0.016, 0.030);
+    var ventGeo = arcSectorGeo(0.22, 0.46, -0.22, 0.22, 0.012, 4, 0);
     for (var vi = 0; vi < 6; vi++) {
       var va = vi * PI / 3;
       add(rotor, vaneGeo, M.aluMatte, C(va) * 0.34, 0.222, S(va) * 0.34, 0, -va + 0.18, 0);
@@ -550,7 +543,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     }
 
     var nMag = 14, magSpan = PI2 / nMag - 0.045;
-    var magGeo = arcSectorGeo(0.476, 0.513, -magSpan * 0.5, magSpan * 0.5, 0.295, 6, 0.004);
+    var magGeo = arcSectorGeo(0.476, 0.513, -magSpan * 0.5, magSpan * 0.5, 0.295, 3, 0);
     for (var mi = 0; mi < nMag; mi++) {
       add(rotor, magGeo, (mi % 2 === 0) ? M.magnetN : M.magnetS, 0, yCoreMid, 0, 0, mi * PI2 / nMag, 0);
     }
@@ -560,9 +553,9 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [0.114, -0.34], [0.108, -0.34], [0.108, -0.02], [0.114, -0.02],
       [0.114, 0.165], [0.146, 0.165], [0.146, 0.232], [0.134, 0.232],
       [0.134, 0.505], [0.120, 0.520], [0.002, 0.520]
-    ], 16), M.steel, 0, 0, 0);
+    ], 14), M.steel, 0, 0, 0);
     add(rotor, box(0.024, 0.22, 0.026), M.brass, 0.128, 0.37, 0);
-    var circlip = ringGeo(0.110, 0.124, 0.012, 14, 0.002);
+    var circlip = ringGeo(0.110, 0.124, 0.012, 12, 0);
     add(rotor, circlip, M.baseDark, 0, -0.335, 0);
     add(rotor, circlip, M.baseDark, 0, -0.025, 0);
 
@@ -571,17 +564,15 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
 
   // 4. PBEARING — Precision Hybrid Angular-Contact Spindle Bearings & Preload
   var brgOutGeo = latheGeo([
-    [0.184, -0.077], [0.202, -0.077], [0.208, -0.070], [0.208, 0.070],
-    [0.202, 0.077], [0.184, 0.077], [0.178, 0.068], [0.178, 0.036],
-    [0.188, 0.018], [0.191, 0.000], [0.188, -0.018], [0.178, -0.036],
-    [0.178, -0.068], [0.184, -0.077]
-  ], 16);
+    [0.184, -0.077], [0.204, -0.077], [0.208, -0.070], [0.208, 0.070],
+    [0.204, 0.077], [0.184, 0.077], [0.178, 0.044], [0.190, 0.000],
+    [0.178, -0.044], [0.184, -0.077]
+  ], 14);
   var brgInGeo = latheGeo([
-    [0.116, -0.077], [0.142, -0.077], [0.146, -0.068], [0.146, -0.034],
-    [0.136, -0.016], [0.133, 0.000], [0.136, 0.016], [0.146, 0.034],
-    [0.146, 0.068], [0.142, 0.077], [0.116, 0.077], [0.116, -0.077]
-  ], 16);
-  var brgBallGeo = new THREE.SphereGeometry(0.0285, 12, 10);
+    [0.116, -0.077], [0.142, -0.077], [0.146, -0.044], [0.134, 0.000],
+    [0.146, 0.044], [0.142, 0.077], [0.116, 0.077], [0.116, -0.077]
+  ], 14);
+  var brgBallGeo = new THREE.SphereGeometry(0.0285, 8, 6);
   var brgWebGeo = box(0.022, 0.064, 0.014);
 
   function makeAngularBearing(yCenter) {
@@ -589,15 +580,15 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     bg.position.y = yCenter;
     add(bg, brgOutGeo, M.steel);
     add(bg, brgInGeo, M.steel);
-    var nBalls = 10, rPitch = 0.162;
+    var nBalls = 8, rPitch = 0.162;
     for (var i = 0; i < nBalls; i++) {
       var a = i * PI2 / nBalls, wa = (i + 0.5) * PI2 / nBalls;
       add(bg, brgBallGeo, M.ceramicBall, C(a) * rPitch, 0, S(a) * rPitch);
       add(bg, brgWebGeo, M.peekCage, C(wa) * rPitch, 0, S(wa) * rPitch, 0, -wa, 0);
     }
-    add(bg, ringGeo(0.149, 0.175, 0.022, 16, 0.003), M.peekCage, 0, 0.038, 0);
-    add(bg, ringGeo(0.149, 0.175, 0.016, 16, 0.003), M.peekCage, 0, -0.036, 0);
-    add(bg, ringGeo(0.142, 0.184, 0.010, 16, 0.002), M.baseDark, 0, 0.066, 0);
+    add(bg, ringGeo(0.149, 0.175, 0.022, 14, 0), M.peekCage, 0, 0.038, 0);
+    add(bg, ringGeo(0.149, 0.175, 0.016, 14, 0), M.peekCage, 0, -0.036, 0);
+    add(bg, ringGeo(0.142, 0.184, 0.010, 14, 0), M.baseDark, 0, 0.066, 0);
     return bg;
   }
 
@@ -605,9 +596,9 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var upper = new THREE.Group();
     upper.position.set(XP, 0, ZP);
     upper.add(makeAngularBearing(0.070));
-    add(upper, ringGeo(0.118, 0.142, 0.330, 16, 0.004), M.aluRaw, 0, -0.180, 0);
-    add(upper, ringGeo(0.168, 0.186, 0.320, 16, 0.004), M.brass, 0, -0.180, 0);
-    var portGeo = cyl(0.014, 0.014, 0.024, 8);
+    add(upper, ringGeo(0.118, 0.142, 0.330, 14, 0.004), M.aluRaw, 0, -0.180, 0);
+    add(upper, ringGeo(0.168, 0.186, 0.320, 14, 0.004), M.brass, 0, -0.180, 0);
+    var portGeo = cyl(0.014, 0.014, 0.024, 6);
     for (var pi = 0; pi < 4; pi++) {
       var pa = pi * HPI;
       add(upper, portGeo, M.baseDark, C(pa) * 0.178, -0.180, S(pa) * 0.178, 0, -pa, HPI);
@@ -616,14 +607,14 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var lower = new THREE.Group();
     lower.position.set(XP, 0, ZP);
     lower.add(makeAngularBearing(-0.430));
-    add(lower, new THREE.TubeGeometry(new WaveRingCurve(0.155, 0.007, 3), 36, 0.006, 6, true), M.steelDark, 0, -0.514, 0);
-    add(lower, ringGeo(0.097, 0.158, 0.036, 16, 0.004), M.steelDark, 0, -0.542, 0);
+    add(lower, new THREE.TubeGeometry(new WaveRingCurve(0.155, 0.007, 3), 24, 0.006, 5, true), M.steelDark, 0, -0.514, 0);
+    add(lower, ringGeo(0.097, 0.158, 0.036, 14, 0.004), M.steelDark, 0, -0.542, 0);
     var slotG = box(0.028, 0.040, 0.024);
     for (var ni = 0; ni < 4; ni++) {
       var na = ni * HPI;
       add(lower, slotG, M.baseDark, C(na) * 0.154, -0.542, S(na) * 0.154, 0, -na, 0);
     }
-    add(lower, ringGeo(0.098, 0.140, 0.010, 14, 0.002), M.brass, 0, -0.518, 0);
+    add(lower, ringGeo(0.098, 0.140, 0.010, 12, 0), M.brass, 0, -0.518, 0);
 
     return { upper: upper, lower: lower };
   }
@@ -636,19 +627,19 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       [0.002, -0.775], [0.110, -0.775], [0.110, -0.752], [0.158, -0.752],
       [0.158, -0.695], [0.118, -0.680], [0.118, -0.568], [0.094, -0.568],
       [0.094, -0.660], [0.002, -0.660]
-    ], 16), M.aluRaw);
+    ], 14), M.aluRaw);
     addBolt(wheel, 0.156, -0.724, 0, 0.012, 0.016, 0, 0, -HPI);
     addBolt(wheel, -0.156, -0.724, 0, 0.012, 0.016, 0, 0, HPI);
 
-    add(wheel, ringGeo(0.156, 0.375, 0.018, 16, 0.002), M.glassDisk, 0, -0.735, 0);
+    add(wheel, ringGeo(0.156, 0.375, 0.018, 16, 0), M.glassDisk, 0, -0.735, 0);
     add(wheel, ringGeo(0.160, 0.245, 0.020, 16, 0), M.baseDark, 0, -0.735, 0);
-    add(wheel, ringGeo(0.362, 0.376, 0.020, 16, 0.002), M.steel, 0, -0.735, 0);
-    var tickGeo = box(0.068, 0.021, 0.010);
-    for (var ti = 0; ti < 36; ti++) {
-      var ta = ti * PI2 / 36;
+    add(wheel, ringGeo(0.362, 0.376, 0.020, 16, 0), M.steel, 0, -0.735, 0);
+    var tickGeo = box(0.068, 0.021, 0.012);
+    for (var ti = 0; ti < 24; ti++) {
+      var ta = ti * PI2 / 24;
       add(wheel, tickGeo, M.steel, C(ta) * 0.318, -0.735, S(ta) * 0.318, 0, -ta, 0);
     }
-    add(wheel, ringGeo(0.258, 0.270, 0.021, 16, 0), M.polymer, 0, -0.735, 0);
+    add(wheel, ringGeo(0.258, 0.270, 0.021, 14, 0), M.polymer, 0, -0.735, 0);
     add(wheel, box(0.028, 0.023, 0.016), M.gold, 0.264, -0.735, 0);
 
     // Stationary Optical Readhead, Reticle Fork, PCB & Flex Harness
@@ -657,20 +648,20 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var forkGeo = extZ(polyShape([
       [-0.08, -0.068], [0.11, -0.068], [0.11, 0.068], [-0.08, 0.068],
       [-0.08, 0.025], [0.038, 0.025], [0.038, -0.025], [-0.08, -0.025]
-    ]), 0.16, 0.005, 6);
+    ]), 0.16, 0.005, 2);
     forkGeo.rotateY(HPI);
     add(head, forkGeo, M.baseAnod);
 
-    add(head, cyl(0.024, 0.024, 0.022, 12), M.brass, 0, 0.066, -0.028);
-    add(head, new THREE.SphereGeometry(0.016, 10, 8), M.glassAr, 0, 0.026, -0.028);
+    add(head, cyl(0.024, 0.024, 0.022, 10), M.brass, 0, 0.066, -0.028);
+    add(head, new THREE.SphereGeometry(0.016, 8, 6), M.glassAr, 0, 0.026, -0.028);
     add(head, box(0.056, 0.010, 0.036), M.silicon, 0, -0.025, -0.028);
     add(head, box(0.030, 0.012, 0.006), M.gold, 0, -0.024, -0.028);
 
-    add(head, chamferBox(0.19, 0.115, 0.020, 0.003, 0.006), M.pcbGreen, 0, 0, 0.126);
-    addIc(head, -0.032, 0, 0.136, 0.048, 0.016, 0.048, 4, 0).rotation.x = HPI;
+    add(head, chamferBox(0.19, 0.115, 0.020, 0.003, 0), M.pcbGreen, 0, 0, 0.126);
+    addIc(head, -0.032, 0, 0.136, 0.048, 0.016, 0.048, 3, 0).rotation.x = HPI;
     for (var si = 0; si < 3; si++) addSmd(head, 0.042, 0.028 - si * 0.026, 0.140, 0.024, 0.010, 0.012, 0, M.copperDark);
 
-    add(head, chamferBox(0.24, 0.026, 0.11, 0.004, 0.008), M.aluMatte, 0, 0.082, 0.065);
+    add(head, chamferBox(0.24, 0.026, 0.11, 0.004, 0), M.aluMatte, 0, 0.082, 0.065);
     for (var dx = -1; dx <= 1; dx += 2) {
       addBolt(head, dx * 0.088, 0.095, 0.075, 0.016, 0.018);
       addDowel(head, dx * 0.048, 0.095, 0.075, 0.010, 0.026);
@@ -679,9 +670,9 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var encCols = [M.wireRed, M.wireBlk, M.wireBlu, M.wireYel];
     for (var wi = 0; wi < 4; wi++) {
       var wy = -0.028 + wi * 0.018;
-      addCable(head, [[0.088, wy, 0.128], [0.22, wy + 0.01, 0.18], [0.36, wy + 0.06, 0.20]], 0.0055, encCols[wi], 14);
+      addCable(head, [[0.088, wy, 0.128], [0.22, wy + 0.01, 0.18], [0.36, wy + 0.06, 0.20]], 0.0055, encCols[wi], 10);
     }
-    add(head, chamferBox(0.034, 0.086, 0.040, 0.003, 0.004), M.polymer, 0.37, 0.06, 0.20);
+    add(head, box(0.034, 0.086, 0.040), M.polymer, 0.37, 0.06, 0.20);
 
     return { wheel: wheel, head: head };
   }
@@ -699,8 +690,8 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     add(tilt, chamferBox(mW - 0.008, 0.022, mL - 0.008, 0.003, 0.008), M.silicaSub, 0, 0.020, 0);
 
     // Backside lightweighted stiffening frame & 5 structural ribs
-    var frZ = chamferBox(mW - 0.016, 0.016, 0.022, 0.002, 0.004);
-    var frX = chamferBox(0.022, 0.016, mL - 0.020, 0.002, 0.004);
+    var frZ = box(mW - 0.016, 0.016, 0.022);
+    var frX = box(0.022, 0.016, mL - 0.020);
     for (var s = -1; s <= 1; s += 2) {
       add(tilt, frZ, M.silicaSub, 0, 0.002, s * mL * 0.45);
       add(tilt, frX, M.silicaSub, s * mW * 0.44, 0.002, 0);
@@ -712,12 +703,12 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     add(tilt, extZ(polyShape([
       [-0.185, 0.008], [0.185, 0.008], [0.165, -0.028],
       [0.088, -0.068], [-0.088, -0.068], [-0.165, -0.028]
-    ]), 0.46, 0.006, 6), M.baseAnod);
+    ]), 0.46, 0.006, 2), M.baseAnod);
 
     // 4 Spring-steel retaining jaw clamps + elastomer pads + brass counterweights
-    var jawGeo = chamferBox(0.042, 0.056, 0.044, 0.003, 0.005);
+    var jawGeo = chamferBox(0.042, 0.056, 0.044, 0.003, 0);
     var padGeo = box(0.012, 0.028, 0.038);
-    var cwGeo = chamferBox(0.070, 0.022, 0.046, 0.003, 0.005);
+    var cwGeo = chamferBox(0.070, 0.022, 0.046, 0.003, 0);
     for (var jz = -1; jz <= 1; jz += 2) {
       add(tilt, cwGeo, M.brass, 0, -0.072, jz * 0.18);
       for (var jx = -1; jx <= 1; jx += 2) {
@@ -731,7 +722,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var brGeo = latheGeo([
       [0.036, -0.372], [0.052, -0.372], [0.052, -0.330], [0.072, -0.320],
       [0.072, 0.320], [0.052, 0.330], [0.052, 0.372], [0.036, 0.372], [0.036, -0.372]
-    ], 16);
+    ], 14);
     brGeo.rotateX(HPI);
     add(grp, brGeo, M.titanium);
     var keyG = box(0.018, 0.016, 0.044);
@@ -746,12 +737,12 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var grp = new THREE.Group(), sgn = isFront ? 1 : -1;
     grp.position.set(XG, YG, sgn * 0.468);
 
-    add(grp, ringZ(0.114, 0.133, 0.172, 16, 0.005), M.steelDark);
-    add(grp, ringZ(0.114, 0.154, 0.020, 16, 0.004), M.aluRaw, 0, 0, -sgn * 0.094);
+    add(grp, ringZ(0.114, 0.133, 0.172, 14, 0.004), M.steelDark);
+    add(grp, ringZ(0.114, 0.154, 0.020, 14, 0.003), M.aluRaw, 0, 0, -sgn * 0.094);
     add(grp, box(0.022, 0.018, 0.140), M.brass, 0, 0.132, 0);
 
-    add(grp, ringZ(0.048, 0.070, 0.162, 16, 0.004), M.steel);
-    add(grp, cyl(0.047, 0.047, 0.120, 14), M.steel, 0, 0, sgn * 0.116, HPI, 0, 0);
+    add(grp, ringZ(0.048, 0.070, 0.162, 14, 0.003), M.steel);
+    add(grp, cyl(0.047, 0.047, 0.120, 12), M.steel, 0, 0, sgn * 0.116, HPI, 0, 0);
     add(grp, box(0.016, 0.018, 0.076), M.brass, 0, 0.046, sgn * 0.134);
 
     // 4 Crossed thin spring-steel flexural blades in 2 axially staggered planes
@@ -767,7 +758,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     }
 
     // Coaxial helical torsion-assist spring & over-travel stops
-    add(grp, new THREE.TubeGeometry(new HelixCurve(0.092, 0.062, 2.5, 0, 'z'), 32, 0.0045, 6, false), M.copper);
+    add(grp, new THREE.TubeGeometry(new HelixCurve(0.092, 0.062, 2.5, 0, 'z'), 20, 0.0045, 5, false), M.copper);
     var stopGeo = box(0.034, 0.014, 0.018);
     for (var si = 0; si < 2; si++) {
       var sa2 = si * PI;
@@ -782,15 +773,15 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var armature = new THREE.Group();
     armature.position.set(XG, YG, -0.765);
 
-    add(armature, ringZ(0.049, 0.088, 0.280, 14, 0.005), M.aluRaw);
-    add(armature, chamferBox(0.076, 0.056, 0.068, 0.004, 0.006), M.aluMatte, 0, 0.084, 0.125);
+    add(armature, ringZ(0.049, 0.088, 0.280, 12, 0.004), M.aluRaw);
+    add(armature, chamferBox(0.076, 0.056, 0.068, 0.004, 0), M.aluMatte, 0, 0.084, 0.125);
     add(armature, box(0.010, 0.060, 0.072), M.baseDark, 0, 0.084, 0.125);
     addBolt(armature, 0.038, 0.090, 0.125, 0.012, 0.016, 0, 0, -HPI);
 
-    var bobFlangeGeo = arcZ(0.092, 0.184, -0.58, 0.58, 0.016, 10, 0.003);
-    var coilMassGeo = arcZ(0.104, 0.178, -0.52, 0.52, 0.244, 10, 0.006);
-    var endLoopGeo = arcZ(0.118, 0.166, -0.50, 0.50, 0.018, 10, 0.005);
-    var spokeGeo = chamferBox(0.068, 0.024, 0.240, 0.003, 0.004);
+    var bobFlangeGeo = arcZ(0.092, 0.184, -0.58, 0.58, 0.016, 6, 0);
+    var coilMassGeo = arcZ(0.104, 0.178, -0.52, 0.52, 0.244, 6, 0.005);
+    var endLoopGeo = arcZ(0.118, 0.166, -0.50, 0.50, 0.018, 6, 0);
+    var spokeGeo = box(0.068, 0.024, 0.240);
     var turnBarGeo = box(0.014, 0.014, 0.268);
 
     for (var ci = 0; ci < 2; ci++) {
@@ -801,8 +792,8 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       add(cGrp, bobFlangeGeo, M.peekCage, 0, 0, -0.132);
       add(cGrp, bobFlangeGeo, M.peekCage, 0, 0, 0.132);
       add(cGrp, coilMassGeo, M.copper);
-      for (var wi = -3; wi <= 3; wi++) {
-        var wa = wi * 0.155;
+      for (var wi = -2; wi <= 2; wi++) {
+        var wa = wi * 0.22;
         add(cGrp, turnBarGeo, (wi % 2 === 0) ? M.copper : M.copperDark, C(wa) * 0.180, S(wa) * 0.180, 0, 0, 0, wa);
       }
       add(cGrp, endLoopGeo, M.copperDark, 0, 0, -0.148);
@@ -814,28 +805,28 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
         new THREE.Vector3(side * 0.042, -0.095, 0.175),
         new THREE.Vector3(side * 0.025, -0.042, 0.036)
       );
-      add(armature, new THREE.TubeGeometry(curve, 14, 0.0055, 6, false), ci === 0 ? M.wireRed : M.wireBlk);
+      add(armature, new THREE.TubeGeometry(curve, 10, 0.0055, 5, false), ci === 0 ? M.wireRed : M.wireBlk);
     }
-    add(armature, chamferBox(0.110, 0.028, 0.026, 0.003, 0.004), M.polymer, 0, -0.096, 0.172);
-    var lugPin = cyl(0.009, 0.009, 0.020, 8);
+    add(armature, box(0.110, 0.028, 0.026), M.polymer, 0, -0.096, 0.172);
+    var lugPin = cyl(0.009, 0.009, 0.020, 6);
     add(armature, lugPin, M.gold, -0.036, -0.096, 0.184, HPI, 0, 0);
     add(armature, lugPin, M.gold, 0.036, -0.096, 0.184, HPI, 0, 0);
 
     // Stationary Permanent Magnet & Soft-Iron Flux Stator Yoke
     var yoke = new THREE.Group();
     yoke.position.set(XG, YG, -0.785);
-    add(yoke, ringZ(0.252, 0.294, 0.430, 16, 0.007), M.steelDark);
+    add(yoke, ringZ(0.252, 0.294, 0.430, 14, 0.006), M.steelDark);
 
-    var finGeo = chamferBox(0.034, 0.015, 0.365, 0.002, 0.003);
+    var finGeo = box(0.034, 0.015, 0.365);
     for (var fi = 0; fi < 12; fi++) {
       var fa = fi * PI2 / 12;
       add(yoke, finGeo, M.baseAnod, C(fa) * 0.308, S(fa) * 0.308, 0, 0, 0, fa);
     }
 
-    add(yoke, ringZ(0.245, 0.315, 0.030, 16, 0.005), M.aluMatte, 0, 0, 0.205);
-    var earGeo = cyl(0.044, 0.044, 0.030, 12);
-    var poleGeo = arcZ(0.198, 0.250, -0.64, 0.64, 0.315, 10, 0.005);
-    var wedgeGeo = chamferBox(0.046, 0.024, 0.305, 0.003, 0.004);
+    add(yoke, ringZ(0.245, 0.315, 0.030, 14, 0.004), M.aluMatte, 0, 0, 0.205);
+    var earGeo = cyl(0.044, 0.044, 0.030, 10);
+    var poleGeo = arcZ(0.198, 0.250, -0.64, 0.64, 0.315, 6, 0.004);
+    var wedgeGeo = box(0.046, 0.024, 0.305);
     for (var mi = 0; mi < 4; mi++) {
       var ma = mi * HPI, ea = ma + PI * 0.25;
       add(yoke, earGeo, M.aluMatte, C(ea) * 0.320, S(ea) * 0.320, 0.205, HPI, 0, 0);
@@ -845,17 +836,17 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       addBolt(yoke, C(ea) * 0.235, S(ea) * 0.235, -0.250, 0.016, 0.020, -HPI, 0, 0);
     }
 
-    add(yoke, cyl(0.292, 0.280, 0.036, 16), M.steelDark, 0, 0, -0.233, HPI, 0, 0);
-    add(yoke, cyl(0.105, 0.115, 0.024, 14), M.aluRaw, 0, 0, -0.256, HPI, 0, 0);
+    add(yoke, cyl(0.292, 0.280, 0.036, 14), M.steelDark, 0, 0, -0.233, HPI, 0, 0);
+    add(yoke, cyl(0.105, 0.115, 0.024, 12), M.aluRaw, 0, 0, -0.256, HPI, 0, 0);
 
     // Side 2-pole power terminal block & twisted red/black power pair
-    add(yoke, chamferBox(0.088, 0.115, 0.086, 0.005, 0.008), M.polymer, -0.325, -0.105, -0.08);
-    var postGeo = cyl(0.016, 0.016, 0.030, 8);
+    add(yoke, chamferBox(0.088, 0.115, 0.086, 0.005, 0), M.polymer, -0.325, -0.105, -0.08);
+    var postGeo = cyl(0.016, 0.016, 0.030, 6);
     add(yoke, postGeo, M.brass, -0.372, -0.080, -0.08, 0, 0, HPI);
     add(yoke, postGeo, M.brass, -0.372, -0.132, -0.08, 0, 0, HPI);
-    add(yoke, new THREE.TubeGeometry(new HelixCurve(0.011, 0.44, 5.5, 0, 'y'), 36, 0.0075, 6, false), M.wireRed, -0.340, -0.375, -0.08);
-    add(yoke, new THREE.TubeGeometry(new HelixCurve(0.011, 0.44, 5.5, PI, 'y'), 36, 0.0075, 6, false), M.wireBlk, -0.340, -0.375, -0.08);
-    add(yoke, chamferBox(0.068, 0.044, 0.056, 0.004, 0.006), M.polymer, -0.340, -0.605, -0.08);
+    add(yoke, new THREE.TubeGeometry(new HelixCurve(0.011, 0.44, 5.5, 0, 'y'), 24, 0.0075, 5, false), M.wireRed, -0.340, -0.375, -0.08);
+    add(yoke, new THREE.TubeGeometry(new HelixCurve(0.011, 0.44, 5.5, PI, 'y'), 24, 0.0075, 5, false), M.wireBlk, -0.340, -0.375, -0.08);
+    add(yoke, box(0.068, 0.044, 0.056), M.polymer, -0.340, -0.605, -0.08);
 
     return { armature: armature, yoke: yoke };
   }
@@ -865,28 +856,26 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     var rotor = new THREE.Group();
     rotor.position.set(XG, YG, 0.655);
 
-    add(rotor, ringZ(0.049, 0.082, 0.105, 14, 0.004), M.steel, 0, 0, -0.012);
-    add(rotor, chamferBox(0.068, 0.046, 0.048, 0.003, 0.005), M.aluRaw, 0, 0.076, -0.028);
+    add(rotor, ringZ(0.049, 0.082, 0.105, 12, 0.003), M.steel, 0, 0, -0.012);
+    add(rotor, chamferBox(0.068, 0.046, 0.048, 0.003, 0), M.aluRaw, 0, 0.076, -0.028);
     add(rotor, box(0.009, 0.050, 0.052), M.baseDark, 0, 0.076, -0.028);
     addBolt(rotor, 0.034, 0.082, -0.028, 0.011, 0.014, 0, 0, -HPI);
 
     // 2-Wing Butterfly Capacitive Rotor Vane
-    var rHub = 0.076, rTip = 0.194, wA = PI * 0.23;
-    var vaneShape = new THREE.Shape();
-    vaneShape.absarc(0, 0, rHub, wA, PI - wA, false);
-    vaneShape.lineTo(C(PI - wA) * rTip, S(PI - wA) * rTip);
-    vaneShape.absarc(0, 0, rTip, PI - wA, PI + wA, false);
-    vaneShape.lineTo(C(PI + wA) * rHub, S(PI + wA) * rHub);
-    vaneShape.absarc(0, 0, rHub, PI + wA, PI2 - wA, false);
-    vaneShape.lineTo(C(PI2 - wA) * rTip, S(PI2 - wA) * rTip);
-    vaneShape.absarc(0, 0, rTip, -wA, wA, false);
-    vaneShape.closePath();
-    var vaneHole = new THREE.Path();
-    vaneHole.absarc(0, 0, 0.049, 0, PI2, true);
-    vaneShape.holes.push(vaneHole);
+    var rHub = 0.076, rTip = 0.194, wA = PI * 0.23, vPts = [];
+    var segs = [
+      [rHub, wA, PI - wA, 4], [rTip, PI - wA, PI + wA, 5],
+      [rHub, PI + wA, PI2 - wA, 4], [rTip, -wA, wA, 5]
+    ];
+    for (var vi = 0; vi < segs.length; vi++) {
+      var ap = arcPts(0, 0, segs[vi][0], segs[vi][1], segs[vi][2], segs[vi][3], true);
+      for (var vj = 0; vj < ap.length; vj++) vPts.push(ap[vj]);
+    }
+    var vaneShape = polyShape(vPts);
+    vaneShape.holes.push(polyShape(arcPts(0, 0, 0.049, PI2, 0, 12, false), true));
 
-    add(rotor, extZ(vaneShape, 0.018, 0.003, 14), M.brass, 0, 0, 0.032, 0, 0, GALVO_TILT * 0.5);
-    add(rotor, cyl(0.068, 0.068, 0.014, 14), M.gold, 0, 0, 0.044, HPI, 0, 0);
+    add(rotor, extZ(vaneShape, 0.018, 0.003, 2), M.brass, 0, 0, 0.032, 0, 0, GALVO_TILT * 0.5);
+    add(rotor, cyl(0.068, 0.068, 0.014, 12), M.gold, 0, 0, 0.044, HPI, 0, 0);
     add(rotor, box(0.022, 0.036, 0.016), M.steel, 0, 0.196, 0.032);
 
     // 4-Quadrant Capacitive Stator PCB & EMI Shield Housing
@@ -894,37 +883,37 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     stator.position.set(XG, YG, 0.755);
     add(stator, cyl(0.214, 0.214, 0.026, 16), M.pcbGreen, 0, 0, 0, HPI, 0, 0);
 
-    var quadGeo = arcZ(0.072, 0.186, 0.09, HPI - 0.09, 0.006, 10, 0.001);
+    var quadGeo = arcZ(0.072, 0.186, 0.09, HPI - 0.09, 0.006, 5, 0);
     for (var qi = 0; qi < 4; qi++) add(stator, quadGeo, M.gold, 0, 0, -0.016, 0, 0, qi * HPI);
-    add(stator, ringZ(0.194, 0.206, 0.006, 16, 0), M.gold, 0, 0, -0.016);
+    add(stator, ringZ(0.194, 0.206, 0.006, 14, 0), M.gold, 0, 0, -0.016);
     add(stator, cyl(0.056, 0.056, 0.008, 12), M.gold, 0, 0, -0.016, HPI, 0, 0);
 
-    addIc(stator, 0, 0, 0.014, 0.088, 0.020, 0.088, 5, 0).rotation.x = HPI;
-    for (var si = 0; si < 6; si++) {
-      var sa = si * PI / 3 + 0.3;
+    addIc(stator, 0, 0, 0.014, 0.088, 0.020, 0.088, 4, 0).rotation.x = HPI;
+    for (var si = 0; si < 4; si++) {
+      var sa = si * HPI + 0.4;
       addSmd(stator, C(sa) * 0.135, S(sa) * 0.135, 0.018, 0.032, 0.012, 0.016, 0, (si % 2 === 0) ? M.copperDark : M.polymer).rotation.set(HPI, 0, sa);
     }
 
     var capGeo = latheGeo([
       [0.222, -0.188], [0.258, -0.188], [0.258, 0.175], [0.238, 0.196],
       [0.068, 0.196], [0.068, 0.165], [0.214, 0.165], [0.222, 0.155], [0.222, -0.188]
-    ], 16);
+    ], 14);
     capGeo.rotateX(HPI);
     add(stator, capGeo, M.aluMatte);
     add(stator, cyl(0.064, 0.064, 0.034, 12), M.brass, 0, 0, 0.186, HPI, 0, 0);
     add(stator, box(0.072, 0.014, 0.010), M.baseDark, 0, 0, 0.202);
 
-    var sEarGeo = cyl(0.038, 0.038, 0.028, 12);
+    var sEarGeo = cyl(0.038, 0.038, 0.028, 10);
     for (var ei = 0; ei < 4; ei++) {
       var ea = ei * HPI + PI * 0.25;
       add(stator, sEarGeo, M.aluMatte, C(ea) * 0.278, S(ea) * 0.278, -0.174, HPI, 0, 0);
       addBolt(stator, C(ea) * 0.278, S(ea) * 0.278, -0.160, 0.015, 0.020, HPI, 0, 0);
     }
 
-    add(stator, chamferBox(0.078, 0.078, 0.070, 0.005, 0.008), M.polymer, 0, -0.270, 0.055);
-    addCable(stator, [[0, -0.308, 0.055], [0, -0.49, 0.11], [0, -0.74, 0.14], [0, -0.88, 0.14]], 0.015, M.wireGry, 18);
-    add(stator, cyl(0.024, 0.024, 0.052, 10), M.baseDark, 0, -0.335, 0.068, 0.22, 0, 0);
-    add(stator, chamferBox(0.064, 0.044, 0.052, 0.004, 0.006), M.polymer, 0, -0.89, 0.14);
+    add(stator, chamferBox(0.078, 0.078, 0.070, 0.005, 0), M.polymer, 0, -0.270, 0.055);
+    addCable(stator, [[0, -0.308, 0.055], [0, -0.49, 0.11], [0, -0.74, 0.14], [0, -0.88, 0.14]], 0.015, M.wireGry, 12);
+    add(stator, cyl(0.024, 0.024, 0.052, 8), M.baseDark, 0, -0.335, 0.068, 0.22, 0, 0);
+    add(stator, box(0.064, 0.044, 0.052), M.polymer, 0, -0.89, 0.14);
 
     return { rotor: rotor, stator: stator };
   }
@@ -937,7 +926,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     add(pcb, chamferBox(0.82, 0.042, 0.86, 0.005, 0.028), M.pcbGreen, 0, 0.025, 0);
     add(pcb, box(0.62, 0.004, 0.62), M.pcbDark, 0, 0.047, 0);
 
-    var padRing = cyl(0.036, 0.036, 0.005, 12);
+    var padRing = cyl(0.036, 0.036, 0.005, 10);
     for (var cx = -1; cx <= 1; cx += 2) {
       for (var cz = -1; cz <= 1; cz += 2) {
         add(pcb, padRing, M.gold, cx * 0.36, 0.047, cz * 0.38);
@@ -945,7 +934,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       }
     }
 
-    add(pcb, frameGeo(0.652, 0.652, 0.024, 0.592, 0.592, 0.010, 0.042, 0.004, 8), M.polymer, 0, 0.068, 0);
+    add(pcb, frameGeo(0.652, 0.652, 0.024, 0.592, 0.592, 0.010, 0.042, 0.004), M.polymer, 0, 0.068, 0);
 
     var trGeoX = box(0.062, 0.004, 0.014), trGeoZ = box(0.014, 0.004, 0.062);
     for (var ti = -2; ti <= 2; ti++) {
@@ -956,14 +945,14 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       add(pcb, trGeoZ, M.gold, off, 0.047, -0.358);
     }
 
-    add(pcb, chamferBox(0.062, 0.042, 0.44, 0.003, 0.005), M.ceramicPkg, 0.372, 0.067, 0);
+    add(pcb, chamferBox(0.062, 0.042, 0.44, 0.003, 0), M.ceramicPkg, 0.372, 0.067, 0);
     add(pcb, box(0.028, 0.016, 0.40), M.polymer, 0.356, 0.088, 0);
     var fpcPin = box(0.022, 0.012, 0.018);
-    for (var fi = 0; fi < 8; fi++) add(pcb, fpcPin, M.gold, 0.398, 0.054, -0.175 + fi * 0.050);
+    for (var fi = 0; fi < 6; fi++) add(pcb, fpcPin, M.gold, 0.398, 0.054, -0.165 + fi * 0.066);
 
-    for (var si = 0; si < 4; si++) {
-      addSmd(pcb, -0.21 + si * 0.14, 0.047, 0.388, 0.044, 0.018, 0.024, 0, (si % 2 === 0) ? M.copperDark : M.polymer);
-      addSmd(pcb, -0.21 + si * 0.14, 0.047, -0.388, 0.044, 0.018, 0.024, 0, M.copperDark);
+    for (var si = 0; si < 3; si++) {
+      addSmd(pcb, -0.18 + si * 0.18, 0.047, 0.388, 0.044, 0.018, 0.024, 0, (si % 2 === 0) ? M.copperDark : M.polymer);
+      addSmd(pcb, -0.18 + si * 0.18, 0.047, -0.388, 0.044, 0.018, 0.024, 0, M.copperDark);
     }
     addIc(pcb, -0.362, 0.047, 0, 0.064, 0.020, 0.140, 4, 0);
 
@@ -972,11 +961,11 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     dieGrp.position.set(XM, Y_PED + 0.050, ZM);
 
     add(dieGrp, chamferBox(0.580, 0.052, 0.580, 0.004, 0.012), M.ceramicPkg, 0, 0.026, 0);
-    add(dieGrp, frameGeo(0.580, 0.580, 0.012, 0.432, 0.432, 0.008, 0.034, 0, 6), M.ceramicIn, 0, 0.069, 0);
-    add(dieGrp, frameGeo(0.580, 0.580, 0.012, 0.494, 0.494, 0.008, 0.054, 0.003, 6), M.ceramicPkg, 0, 0.113, 0);
-    add(dieGrp, frameGeo(0.562, 0.562, 0.010, 0.506, 0.506, 0.006, 0.005, 0, 6), M.gold, 0, 0.141, 0);
+    add(dieGrp, frameGeo(0.580, 0.580, 0.012, 0.432, 0.432, 0.008, 0.034, 0), M.ceramicIn, 0, 0.069, 0);
+    add(dieGrp, frameGeo(0.580, 0.580, 0.012, 0.494, 0.494, 0.008, 0.054, 0.003), M.ceramicPkg, 0, 0.113, 0);
+    add(dieGrp, frameGeo(0.562, 0.562, 0.010, 0.506, 0.506, 0.006, 0.005, 0), M.gold, 0, 0.141, 0);
 
-    var castGeo = cyl(0.015, 0.015, 0.082, 8);
+    var castGeo = cyl(0.015, 0.015, 0.082, 6);
     for (var ki = -2; ki <= 2; ki++) {
       var ko = ki * 0.095;
       add(dieGrp, castGeo, M.gold, 0.289, 0.044, ko);
@@ -1003,7 +992,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     // Etched SOI Silicon MEMS Micromirror Die
     add(dieGrp, box(0.424, 0.004, 0.424), M.gold, 0, 0.053, 0);
     add(dieGrp, box(0.328, 0.006, 0.328), M.siliconEtch, 0, 0.057, 0);
-    add(dieGrp, frameGeo(0.420, 0.420, 0.006, 0.330, 0.330, 0.006, 0.038, 0, 6), M.silicon, 0, 0.073, 0);
+    add(dieGrp, frameGeo(0.420, 0.420, 0.006, 0.330, 0.330, 0.006, 0.038, 0), M.silicon, 0, 0.073, 0);
 
     // Suspended Central Silicon Micromirror Plate
     var yDev = 0.086;
@@ -1013,7 +1002,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     dieGrp.add(memsTilt);
     add(memsTilt, cyl(0.086, 0.086, 0.012, 16), M.silicon);
     add(memsTilt, cyl(0.080, 0.080, 0.004, 16), M.mirrorMems, 0, 0.007, 0);
-    add(memsTilt, ringGeo(0.056, 0.072, 0.012, 16, 0.001), M.siliconEtch, 0, -0.011, 0);
+    add(memsTilt, ringGeo(0.056, 0.072, 0.012, 14, 0), M.siliconEtch, 0, -0.011, 0);
     add(memsTilt, box(0.116, 0.008, 0.010), M.siliconEtch, 0, -0.010, 0);
     add(memsTilt, box(0.010, 0.008, 0.116), M.siliconEtch, 0, -0.010, 0);
 
@@ -1032,7 +1021,7 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
     }
 
     // Interdigitated Electrostatic Comb-Drive Actuator Finger Arrays & 8 Arched Gold Wire-Bonds
-    var fingerGeo = box(0.048, 0.011, 0.0055);
+    var fingerGeo = box(0.048, 0.011, 0.0065);
     var movSpineGeo = box(0.009, 0.012, 0.168), statBarGeo = box(0.012, 0.014, 0.184);
     var strutMid = box(0.018, 0.010, 0.010), strutEnd = box(0.026, 0.010, 0.009);
     var goldBar = box(0.010, 0.003, 0.172);
@@ -1041,27 +1030,27 @@ window.GEMINI_MODELS.lidar_scan = function (THREE) {
       add(memsTilt, strutMid, M.silicon, side * 0.086, 0, 0);
       add(memsTilt, strutEnd, M.silicon, side * 0.082, 0, -0.052);
       add(memsTilt, strutEnd, M.silicon, side * 0.082, 0, 0.052);
-      for (var mf = 0; mf < 8; mf++) add(memsTilt, fingerGeo, M.aluRaw, side * 0.122, 0, -0.070 + mf * 0.020);
+      for (var mf = 0; mf < 6; mf++) add(memsTilt, fingerGeo, M.aluRaw, side * 0.122, 0, -0.065 + mf * 0.026);
       add(dieGrp, statBarGeo, M.silicon, side * 0.161, yDev, 0);
       add(dieGrp, goldBar, M.gold, side * 0.162, yDev + 0.008, 0);
-      for (var sf = 0; sf < 9; sf++) add(dieGrp, fingerGeo, M.brass, side * 0.132, yDev, -0.080 + sf * 0.020);
+      for (var sf = 0; sf < 7; sf++) add(dieGrp, fingerGeo, M.brass, side * 0.132, yDev, -0.078 + sf * 0.026);
       for (var wi = 0; wi < 4; wi++) {
         var wb = new ArchCurve(
           new THREE.Vector3(side * 0.192, 0.095, padOffs[wi]),
           new THREE.Vector3(side * 0.232, 0.090, padOffs[wi]),
           new THREE.Vector3(side * 0.004, 0.036, 0)
         );
-        add(dieGrp, new THREE.TubeGeometry(wb, 10, 0.0028, 5, false), M.gold);
+        add(dieGrp, new THREE.TubeGeometry(wb, 8, 0.0028, 4, false), M.gold);
       }
     }
 
     // Hermetic Kovar Seal Frame & Anti-Reflective Optical Glass Window Lid
     var lid = new THREE.Group();
     lid.position.set(XM, Y_PED + 0.192, ZM);
-    add(lid, frameGeo(0.580, 0.580, 0.012, 0.440, 0.440, 0.010, 0.036, 0.004, 8), M.steel, 0, 0.022, 0);
-    add(lid, frameGeo(0.466, 0.466, 0.010, 0.422, 0.422, 0.008, 0.012, 0, 8), M.baseDark, 0, 0.041, 0);
+    add(lid, frameGeo(0.580, 0.580, 0.012, 0.440, 0.440, 0.010, 0.036, 0.004), M.steel, 0, 0.022, 0);
+    add(lid, frameGeo(0.466, 0.466, 0.010, 0.422, 0.422, 0.008, 0.012, 0), M.baseDark, 0, 0.041, 0);
     add(lid, cyl(0.018, 0.018, 0.006, 3), M.gold, -0.250, 0.045, -0.250, 0, PI * 0.25, 0);
-    add(lid, chamferBox(0.452, 0.014, 0.452, 0.002, 0.006), M.glassAr, 0, 0.024, 0);
+    add(lid, box(0.452, 0.014, 0.452), M.glassAr, 0, 0.024, 0);
 
     return { pcb: pcb, die: dieGrp, lid: lid };
   }
