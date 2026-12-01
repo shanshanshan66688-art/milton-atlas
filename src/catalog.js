@@ -28,7 +28,7 @@ const CATS=[
    {id:'turbofan',name:'民用涡扇发动机',en:'Turbofan engine',status:'live',path:['整机','高压涡轮','单晶叶片','陶瓷基复材']},
    {id:'evtol',name:'电动垂直起降飞行器',en:'eVTOL',status:'live',path:['整机','电推进单元','电池','飞控']}]},
  {id:'energy',name:'能源装备',en:'ENERGY EQUIPMENT',note:'算力要电，电要设备。交期以年计。',topics:[
-   {name:'重型燃气轮机',en:'Heavy-duty gas turbine',status:'planned',path:['整机','压气机','燃烧室','透平叶片']},
+   {id:'gasturbine',name:'重型燃气轮机',en:'Heavy-duty gas turbine',status:'live',path:['整机','压气机','燃烧室','透平叶片']},
    {name:'大型电力变压器',en:'Power transformer',status:'planned',path:['整机','铁芯与取向硅钢','绕组','套管与分接开关']},
    {name:'储能集装箱',en:'Grid battery container',status:'planned',path:['集装箱','电池簇','变流器','液冷机组']},
    {name:'光伏组件',en:'Solar module',status:'planned',path:['组件','电池片','硅片','银浆与玻璃']}]},
