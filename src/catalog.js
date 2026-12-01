@@ -12,7 +12,7 @@ const CATS=[
    {id:'blackwell',name:'英伟达 Blackwell 整柜',en:'AI server rack',status:'live',path:['整柜','计算托盘','GPU 封装','HBM 内存']},
    {id:'optics',name:'高速光模块与共封装光学',en:'Optical transceivers & CPO',status:'live',path:['可插拔模块','硅光引擎','激光器芯片']},
    {id:'euv',name:'极紫外光刻机',en:'EUV lithography scanner',status:'live',path:['整机','光源','投影物镜','工件台']},
-   {name:'刻蚀与薄膜设备',en:'Etch & deposition tools',status:'planned',path:['整机','反应腔','射频电源','静电吸盘']}]},
+   {id:'etch',name:'刻蚀与薄膜设备',en:'Etch & deposition tools',status:'live',path:['整机','反应腔','射频电源','静电吸盘']}]},
  {id:'robot',name:'机器人',en:'ROBOTICS',note:'关节是成本的大头，也是分歧最大的地方。',topics:[
    {id:'humanoid',name:'人形机器人',en:'Humanoid robot',status:'live',path:['整机','旋转关节','谐波减速器','直线关节','灵巧手']},
    {id:'sixaxis',name:'工业六轴机器人',en:'Six-axis industrial robot',status:'live',path:['整机','RV 减速器','伺服电机','控制柜']},
