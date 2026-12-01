@@ -12,11 +12,12 @@ const CATS=[
    {id:'blackwell',name:'英伟达 Blackwell 整柜',en:'AI server rack',status:'live',path:['整柜','计算托盘','GPU 封装','HBM 内存']},
    {id:'optics',name:'高速光模块与共封装光学',en:'Optical transceivers & CPO',status:'live',path:['可插拔模块','硅光引擎','激光器芯片']},
    {id:'euv',name:'极紫外光刻机',en:'EUV lithography scanner',status:'live',path:['整机','光源','投影物镜','工件台']},
-   {id:'etch',name:'刻蚀与薄膜设备',en:'Etch & deposition tools',status:'live',path:['整机','反应腔','射频电源','静电吸盘']}]},
+   {id:'etch',name:'刻蚀与薄膜设备',en:'Etch & deposition tools',status:'live',path:['整机','反应腔','射频电源','静电吸盘']},
+   {name:'高带宽内存 HBM',en:'High-bandwidth memory',status:'planned',path:['HBM 堆栈','DRAM 芯粒','硅通孔与微凸点','封装基板']}]},
  {id:'robot',name:'机器人',en:'ROBOTICS',note:'关节是成本的大头，也是分歧最大的地方。',topics:[
    {id:'humanoid',name:'人形机器人',en:'Humanoid robot',status:'live',path:['整机','旋转关节','谐波减速器','直线关节','灵巧手']},
    {id:'sixaxis',name:'工业六轴机器人',en:'Six-axis industrial robot',status:'live',path:['整机','RV 减速器','伺服电机','控制柜']},
-   {name:'腔镜手术机器人',en:'Surgical robot',status:'planned',path:['患者端机械臂','器械腕','内窥镜']}]},
+   {id:'surgbot',name:'腔镜手术机器人',en:'Surgical robot',status:'live',path:['患者端机械臂','器械腕','内窥镜']}]},
  {id:'ev',name:'电动车与电池',en:'EV & BATTERY',note:'制造工艺变化最快的大宗品。',topics:[
    {id:'battery',name:'动力电池包',en:'Traction battery pack',status:'live',path:['电池包','电芯','正负极与隔膜','设备']},
    {id:'edrive',name:'800V 电驱总成',en:'800V e-drive unit',status:'live',path:['三合一总成','碳化硅逆变器','扁线电机','减速器']},
