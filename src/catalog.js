@@ -31,7 +31,7 @@ const CATS=[
  {id:'energy',name:'能源装备',en:'ENERGY EQUIPMENT',note:'算力要电，电要设备。交期以年计。',topics:[
    {id:'gasturbine',name:'重型燃气轮机',en:'Heavy-duty gas turbine',status:'live',path:['整机','压气机','燃烧室','透平叶片']},
    {id:'transformer',name:'大型电力变压器',en:'Power transformer',status:'live',path:['整机','铁芯与取向硅钢','绕组','套管与分接开关']},
-   {name:'储能集装箱',en:'Grid battery container',status:'planned',path:['集装箱','电池簇','变流器','液冷机组']},
+   {name:'储能集装箱',en:'Grid battery container',id:'bess',status:'live',path:['集装箱','电池簇','变流器','液冷机组']},
    {name:'光伏组件',en:'Solar module',status:'planned',path:['组件','电池片','硅片','银浆与玻璃']}]},
  {id:'consumer',name:'消费电子',en:'CONSUMER ELECTRONICS',note:'拆机资料最多，最适合练手。',topics:[
    {id:'foldable',name:'折叠屏手机',en:'Foldable phone',status:'live',path:['整机','铰链','柔性屏','超薄玻璃']},
