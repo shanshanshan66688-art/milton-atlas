@@ -153,10 +153,10 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       bevelEnabled: bt > 0 && bs > 0,
       bevelThickness: bt,
       bevelSize: bs,
-      bevelSegments: bevelSegs || 2,
-      curveSegments: 10
+      bevelSegments: bevelSegs || 1,
+      curveSegments: 8
     });
-    g.rotateX(-Math.PI * 2 / 4);
+    g.rotateX(-Math.PI * 0.5);
     g.translate(0, yMin + bt, 0);
     return g;
   }
@@ -188,12 +188,12 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   var HALF_D = 1.32;
 
   var pores = [];
-  for (var pr = 0; pr < 7; pr++) {
-    var pz = -0.96 + pr * 0.32;
-    var stagger = (pr % 2 === 0) ? -0.06 : 0.06;
-    for (var pc = 0; pc < 7; pc++) {
-      var px = -0.96 + pc * 0.32 + stagger;
-      pores.push({ x: px, z: pz, rx: 0.082, rz: 0.052 });
+  for (var pr = 0; pr < 5; pr++) {
+    var pz = -0.88 + pr * 0.44;
+    var stagger = (pr % 2 === 0) ? -0.07 : 0.07;
+    for (var pc = 0; pc < 5; pc++) {
+      var px = -0.88 + pc * 0.44 + stagger;
+      pores.push({ x: px, z: pz, rx: 0.102, rz: 0.064 });
     }
   }
 
@@ -245,13 +245,12 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     }
 
     var holeX = sign * 1.49;
-    shape.holes.push(makeCircleHole(holeX, 0.21, 0.062, 16));
-    shape.holes.push(makeCircleHole(holeX, -0.21, 0.062, 16));
-    shape.holes.push(makeSlotHole(holeX, 0, 0.055, 0.034, 12));
+    shape.holes.push(makeCircleHole(holeX, 0.21, 0.062, 12));
+    shape.holes.push(makeCircleHole(holeX, -0.21, 0.062, 12));
+    shape.holes.push(makeSlotHole(holeX, 0, 0.055, 0.034, 8));
 
-    var mainGeos = [extrudeHorizontal(shape, bodyYMin, bodyH, bt, bs, 2)];
+    var mainGeos = [extrudeHorizontal(shape, bodyYMin, bodyH, bt, bs, 1)];
 
-    var outerY = isAl ? bodyYMax : yBot;
     var outerH = 0.011;
     var outerCy = isAl ? (bodyYMax + outerH * 0.5) : (bodyYMin - outerH * 0.5);
 
@@ -267,10 +266,10 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     f3.translate(-sign * frameInset, outerCy, 0);
     mainGeos.push(f3);
 
-    var ribCount = 11;
+    var ribCount = 8;
     for (var r = 0; r < ribCount; r++) {
-      var rz = -1.05 + r * (2.10 / (ribCount - 1));
-      var rib = new THREE.BoxGeometry(2.28, outerH * 0.72, 0.018);
+      var rz = -1.02 + r * (2.04 / (ribCount - 1));
+      var rib = new THREE.BoxGeometry(2.28, outerH * 0.72, 0.020);
       rib.translate(0, isAl ? (bodyYMax + outerH * 0.36) : (bodyYMin - outerH * 0.36), rz);
       mainGeos.push(rib);
     }
@@ -285,30 +284,30 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     var detailGeos = [];
     var treatH = 0.009;
     var treatCy = isAl ? (bodyYMin - treatH * 0.5) : (bodyYMax + treatH * 0.5);
-    var treatRibN = 9;
+    var treatRibN = 7;
     for (var ti = 0; ti < treatRibN; ti++) {
-      var tp = -1.04 + ti * (2.08 / (treatRibN - 1));
-      var gX = new THREE.BoxGeometry(2.26, treatH, 0.016);
+      var tp = -1.02 + ti * (2.04 / (treatRibN - 1));
+      var gX = new THREE.BoxGeometry(2.26, treatH, 0.018);
       gX.translate(0, treatCy, tp);
       detailGeos.push(gX);
-      var gZ = new THREE.BoxGeometry(0.016, treatH, 2.26);
+      var gZ = new THREE.BoxGeometry(0.018, treatH, 2.26);
       gZ.translate(tp, treatCy, 0);
       detailGeos.push(gZ);
     }
 
     if (!isAl) {
-      for (var nx = -1.0; nx <= 1.01; nx += 0.25) {
-        for (var nz = -1.0; nz <= 1.01; nz += 0.25) {
-          var nod = new THREE.CylinderGeometry(0.012, 0.018, treatH, 6);
-          nod.translate(nx + 0.08 * Math.sin(nz * 5), treatCy, nz + 0.08 * Math.cos(nx * 5));
+      for (var nx = -1.0; nx <= 1.01; nx += 0.40) {
+        for (var nz = -1.0; nz <= 1.01; nz += 0.40) {
+          var nod = new THREE.CylinderGeometry(0.014, 0.020, treatH, 6);
+          nod.translate(nx + 0.07 * Math.sin(nz * 5), treatCy, nz + 0.07 * Math.cos(nx * 5));
           detailGeos.push(nod);
         }
       }
     } else {
-      for (var px = -0.96; px <= 0.97; px += 0.32) {
-        for (var pz2 = -0.96; pz2 <= 0.97; pz2 += 0.32) {
-          var pad = new THREE.CylinderGeometry(0.022, 0.028, treatH, 6);
-          pad.translate(px, treatCy, pz2);
+      for (var px2 = -0.96; px2 <= 0.97; px2 += 0.48) {
+        for (var pz2 = -0.96; pz2 <= 0.97; pz2 += 0.48) {
+          var pad = new THREE.CylinderGeometry(0.024, 0.030, treatH, 6);
+          pad.translate(px2, treatCy, pz2);
           detailGeos.push(pad);
         }
       }
@@ -316,7 +315,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
 
     for (var ci = 0; ci < 2; ci++) {
       var collarZ = ci === 0 ? 0.21 : -0.21;
-      var collar = new THREE.CylinderGeometry(0.086, 0.092, outerH * 0.85, 16, 1, true);
+      var collar = new THREE.CylinderGeometry(0.086, 0.092, outerH * 0.85, 12, 1, true);
       collar.translate(holeX, isAl ? (bodyYMax + outerH * 0.42) : (bodyYMin - outerH * 0.42), collarZ);
       detailGeos.push(collar);
     }
@@ -338,7 +337,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   var cufoilGrp = buildFoil(false, -0.665, -0.545);
 
   function makeSecondarySphereProto(variantSeed) {
-    var g = new THREE.IcosahedronGeometry(1, 2);
+    var g = new THREE.SphereGeometry(1, 12, 9);
     if (g.index !== null) {
       var ng = g.toNonIndexed();
       g.dispose();
@@ -346,9 +345,9 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     }
     var pos = g.attributes.position;
     var grains = [];
-    for (var k = 0; k < 12; k++) {
+    for (var k = 0; k < 10; k++) {
       var a = variantSeed * 1.9 + k * 2.39996;
-      var z = 1 - 2 * ((k + 0.5) / 12);
+      var z = 1 - 2 * ((k + 0.5) / 10);
       var rxy = Math.sqrt(Math.max(0, 1 - z * z));
       grains.push([rxy * Math.cos(a), z, rxy * Math.sin(a)]);
     }
@@ -368,8 +367,8 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
           b2 = d;
         }
       }
-      var border = Math.min(1, (b1 - b2) * 5.2);
-      var rVal = 0.87 + 0.105 * border + 0.025 * Math.sin(nx * 10 + variantSeed) * Math.cos(ny * 9 - nz * 8);
+      var border = Math.min(1, (b1 - b2) * 5.0);
+      var rVal = 0.87 + 0.105 * border + 0.025 * Math.sin(nx * 9 + variantSeed) * Math.cos(ny * 8 - nz * 7);
       radii[i] = rVal;
       if (rVal > maxR) maxR = rVal;
     }
@@ -384,27 +383,27 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   }
 
   var cathodeSpheres = [];
-  var hexA = 0.345;
+  var hexA = 0.395;
   var hexRowDz = hexA * Math.sqrt(3) * 0.5;
   var yCathBot = 0.188;
   var yCathTop = 0.592;
   var limXZ = 1.15;
 
   for (var tier = 0; tier < 2; tier++) {
-    var baseY = tier === 0 ? 0.300 : 0.474;
+    var baseY = tier === 0 ? 0.302 : 0.472;
     var rowOffX = tier === 0 ? 0 : hexA * 0.5;
     var rowOffZ = tier === 0 ? 0 : hexRowDz * 0.333;
-    for (var rz = -4; rz <= 4; rz++) {
+    for (var rz = -3; rz <= 3; rz++) {
       var z0 = rz * hexRowDz + rowOffZ;
       var shiftX = (Math.abs(rz) % 2 === 1) ? hexA * 0.5 : 0;
-      for (var rx = -4; rx <= 4; rx++) {
+      for (var rx = -3; rx <= 3; rx++) {
         var x0 = rx * hexA + shiftX + rowOffX;
-        var jx = x0 + rRange(-0.026, 0.026);
-        var jz = z0 + rRange(-0.026, 0.026);
+        var jx = x0 + rRange(-0.028, 0.028);
+        var jz = z0 + rRange(-0.028, 0.028);
         var jy = baseY + rRange(-0.010, 0.010);
-        var rad = rRange(0.098, 0.112);
+        var rad = rRange(0.104, 0.118);
         if (Math.abs(jx) + rad > limXZ + 0.10 || Math.abs(jz) + rad > limXZ + 0.10) continue;
-        if (jx + jz > 2.26) continue;
+        if (jx + jz > 2.24) continue;
         cathodeSpheres.push({
           x: jx,
           y: jy,
@@ -476,19 +475,15 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     var r1 = R1 + 0.006;
     var r2 = R2 + 0.006;
     var theta = 0.40;
-    var pts = [];
-    pts.push(new THREE.Vector2(0.0003, r1));
-    for (var k = 1; k <= 3; k++) {
-      var a = theta * (k / 3);
-      pts.push(new THREE.Vector2(r1 * Math.sin(a), r1 * Math.cos(a)));
-    }
     var y1 = r1 * Math.cos(theta);
     var x1 = r1 * Math.sin(theta) + 0.003;
     var y2 = d - r2 * Math.cos(theta);
     var x2 = r2 * Math.sin(theta) + 0.003;
     if (y2 <= y1 + 0.010) return null;
+    var pts = [];
+    pts.push(new THREE.Vector2(0.0003, r1));
     pts.push(new THREE.Vector2(x1, y1 + 0.002));
-    var steps = 6;
+    var steps = 4;
     for (var s = 1; s < steps; s++) {
       var u = s / steps;
       var yy = y1 + (y2 - y1) * u;
@@ -506,12 +501,8 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       pts.push(new THREE.Vector2(Math.max(0.014, xx), yy));
     }
     pts.push(new THREE.Vector2(x2, y2 - 0.002));
-    for (var k2 = 3; k2 >= 1; k2--) {
-      var a2 = theta * (k2 / 3);
-      pts.push(new THREE.Vector2(r2 * Math.sin(a2), d - r2 * Math.cos(a2)));
-    }
     pts.push(new THREE.Vector2(0.0003, d - r2));
-    return new THREE.LatheGeometry(pts, 14);
+    return new THREE.LatheGeometry(pts, 8);
   }
 
   function makeFoilBinderFootGeo(R1, distToFoil) {
@@ -519,17 +510,13 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     var theta = 0.42;
     var y1 = r1 * Math.cos(theta);
     if (distToFoil <= r1 + 0.010) return null;
-    var pts = [];
-    pts.push(new THREE.Vector2(0.0003, r1));
-    for (var k = 1; k <= 3; k++) {
-      var a = theta * (k / 3);
-      pts.push(new THREE.Vector2(r1 * Math.sin(a), r1 * Math.cos(a)));
-    }
     var x1 = r1 * Math.sin(theta) + 0.003;
     var xTop = 0.056;
+    var pts = [];
+    pts.push(new THREE.Vector2(0.0003, r1));
     pts.push(new THREE.Vector2(x1, y1 + 0.002));
-    for (var s = 1; s <= 5; s++) {
-      var u = s / 6;
+    for (var s = 1; s <= 3; s++) {
+      var u = s / 4;
       var yy = y1 + (distToFoil - y1) * u;
       var baseX = x1 + (xTop - x1) * u;
       var xx = baseX * (1 - 0.48 * Math.sin(Math.PI * u));
@@ -540,9 +527,8 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       pts.push(new THREE.Vector2(Math.max(0.015, xx), yy));
     }
     pts.push(new THREE.Vector2(xTop, distToFoil - 0.003));
-    pts.push(new THREE.Vector2(xTop - 0.003, distToFoil));
     pts.push(new THREE.Vector2(0.0003, distToFoil));
-    return new THREE.LatheGeometry(pts, 14);
+    return new THREE.LatheGeometry(pts, 8);
   }
 
   var binderGrp = new THREE.Group();
@@ -559,7 +545,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       var dx = sb.x - sa.x, dy = sb.y - sa.y, dz = sb.z - sa.z;
       var d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       var gap = d - sa.r - sb.r;
-      if (gap >= 0.022 && gap <= 0.145) {
+      if (gap >= 0.022 && gap <= 0.175) {
         candidatePairs.push({ i: pi, j: pj, d: d, gap: gap });
       }
     }
@@ -574,7 +560,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     return true;
   }
 
-  for (var cp = 0; cp < candidatePairs.length; cp++) {
+  for (var cp = 0; cp < candidatePairs.length && binderGeos.length < 85; cp++) {
     var pair = candidatePairs[cp];
     var i1 = pair.i, i2 = pair.j;
     var s1 = cathodeSpheres[i1], s2 = cathodeSpheres[i2];
@@ -691,42 +677,42 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   }
 
   var filamentSpecs = [];
-  for (var fx = 0; fx < 6; fx++) {
-    filamentSpecs.push({ mode: 0, lane: -0.95 + fx * 0.38, phase: fx * 1.1 });
+  for (var fx = 0; fx < 4; fx++) {
+    filamentSpecs.push({ mode: 0, lane: -0.90 + fx * 0.60, phase: fx * 1.1 });
   }
-  for (var fz = 0; fz < 6; fz++) {
-    filamentSpecs.push({ mode: 1, lane: -0.95 + fz * 0.38, phase: fz * 1.3 + 0.5 });
+  for (var fz = 0; fz < 4; fz++) {
+    filamentSpecs.push({ mode: 1, lane: -0.90 + fz * 0.60, phase: fz * 1.3 + 0.5 });
   }
-  for (var fd = 0; fd < 6; fd++) {
-    filamentSpecs.push({ mode: 2, lane: -0.82 + fd * 0.33, phase: fd * 0.9 + 2.0 });
+  for (var fd = 0; fd < 4; fd++) {
+    filamentSpecs.push({ mode: 2, lane: -0.75 + fd * 0.50, phase: fd * 0.9 + 2.0 });
   }
 
   for (var fi2 = 0; fi2 < filamentSpecs.length; fi2++) {
     var spec = filamentSpecs[fi2];
-    var tubeR = rRange(0.0072, 0.0092);
-    var nPts = 22;
+    var tubeR = rRange(0.0078, 0.0098);
+    var nPts = 18;
     var pts = [];
     for (var k = 0; k < nPts; k++) {
       var u = k / (nPts - 1);
       var sCoord = -1.14 + u * 2.28;
       var wave = 0.14 * Math.sin(u * Math.PI * 3.5 + spec.phase);
       var yWave = 0.385 + 0.135 * Math.sin(u * Math.PI * 2.6 + spec.phase * 1.4);
-      var px, pz;
+      var px3, pz3;
       if (spec.mode === 0) {
-        px = sCoord;
-        pz = spec.lane + wave;
+        px3 = sCoord;
+        pz3 = spec.lane + wave;
       } else if (spec.mode === 1) {
-        px = spec.lane + wave;
-        pz = sCoord;
+        px3 = spec.lane + wave;
+        pz3 = sCoord;
       } else {
-        px = sCoord * 0.80 + spec.lane * 0.45 + wave * 0.6;
-        pz = (fi2 % 2 === 0 ? 1 : -1) * sCoord * 0.80 - spec.lane * 0.45 + wave * 0.5;
+        px3 = sCoord * 0.80 + spec.lane * 0.45 + wave * 0.6;
+        pz3 = (fi2 % 2 === 0 ? 1 : -1) * sCoord * 0.80 - spec.lane * 0.45 + wave * 0.5;
       }
-      pts.push(new THREE.Vector3(px, yWave, pz));
+      pts.push(new THREE.Vector3(px3, yWave, pz3));
     }
 
     var relaxPad = tubeR + 0.015;
-    for (var pass = 0; pass < 18; pass++) {
+    for (var pass = 0; pass < 16; pass++) {
       for (var m = 1; m < nPts - 1; m++) {
         pts[m].x = pts[m].x * 0.78 + (pts[m - 1].x + pts[m + 1].x) * 0.11;
         pts[m].y = pts[m].y * 0.78 + (pts[m - 1].y + pts[m + 1].y) * 0.11;
@@ -738,35 +724,32 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     }
 
     var curve = new CntCurve(pts);
-    var tGeo = new THREE.TubeGeometry(curve, 40, tubeR, 6, false);
+    var tGeo = new THREE.TubeGeometry(curve, 24, tubeR, 5, false);
     cntTubeGeos.push(tGeo);
 
-    var endA = new THREE.IcosahedronGeometry(tubeR * 1.15, 1);
+    var endA = new THREE.OctahedronGeometry(tubeR * 1.15, 0);
     endA.translate(pts[0].x, pts[0].y, pts[0].z);
     cntTubeGeos.push(endA);
-    var endB = new THREE.IcosahedronGeometry(tubeR * 1.15, 1);
+    var endB = new THREE.OctahedronGeometry(tubeR * 1.15, 0);
     endB.translate(pts[nPts - 1].x, pts[nPts - 1].y, pts[nPts - 1].z);
     cntTubeGeos.push(endB);
 
-    for (var cs = 0; cs <= 16; cs++) {
-      var spPt = curve.getPoint(cs / 16);
+    for (var cs = 0; cs <= 14; cs++) {
+      var spPt = curve.getPoint(cs / 14);
       cntSamples.push({ x: spPt.x, y: spPt.y, z: spPt.z, r: tubeR });
     }
 
-    for (var bk = 1; bk < nPts - 1; bk += 2) {
+    for (var bk = 1; bk < nPts - 1; bk += 3) {
       var baseP = pts[bk];
-      var clusterN = 1 + Math.floor(rand() * 2);
-      for (var cn = 0; cn < clusterN; cn++) {
-        var bRad = rRange(0.014, 0.022);
-        var ox = baseP.x + rRange(-0.032, 0.032);
-        var oy = baseP.y + rRange(-0.028, 0.028);
-        var oz = baseP.z + rRange(-0.032, 0.032);
-        if (isPointClearOfCathodeAndBinder(ox, oy, oz, bRad + 0.006)) {
-          var bead = new THREE.IcosahedronGeometry(bRad, 1);
-          bead.translate(ox, oy, oz);
-          cntBeadGeos.push(bead);
-          cntSamples.push({ x: ox, y: oy, z: oz, r: bRad });
-        }
+      var bRad = rRange(0.015, 0.023);
+      var ox = baseP.x + rRange(-0.032, 0.032);
+      var oy = baseP.y + rRange(-0.028, 0.028);
+      var oz = baseP.z + rRange(-0.032, 0.032);
+      if (isPointClearOfCathodeAndBinder(ox, oy, oz, bRad + 0.006)) {
+        var bead = new THREE.IcosahedronGeometry(bRad, 0);
+        bead.translate(ox, oy, oz);
+        cntBeadGeos.push(bead);
+        cntSamples.push({ x: ox, y: oy, z: oz, r: bRad });
       }
     }
   }
@@ -792,17 +775,17 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   var sepShape = makeChamferSquareShape(HALF_W - sepBs, HALF_D - sepBs, 0.10, 0.18);
   for (var spIdx = 0; spIdx < pores.length; spIdx++) {
     var prItem = pores[spIdx];
-    sepShape.holes.push(makeEllipseHole(prItem.x, -prItem.z, prItem.rx, prItem.rz, 12));
+    sepShape.holes.push(makeEllipseHole(prItem.x, -prItem.z, prItem.rx, prItem.rz, 8));
   }
-  var sepMainGeos = [extrudeHorizontal(sepShape, sepBodyYMin, sepDepth, sepBt, sepBs, 2)];
+  var sepMainGeos = [extrudeHorizontal(sepShape, sepBodyYMin, sepDepth, sepBt, sepBs, 1)];
 
   var sepDetailGeos = [];
-  var lamRows = [-1.12, -0.80, -0.48, -0.16, 0.16, 0.48, 0.80, 1.12];
+  var lamRows = [-1.10, -0.66, -0.22, 0.22, 0.66, 1.10];
   for (var lr = 0; lr < lamRows.length; lr++) {
-    var ribTop = new THREE.BoxGeometry(2.38, 0.007, 0.022);
+    var ribTop = new THREE.BoxGeometry(2.38, 0.007, 0.024);
     ribTop.translate(0, 0.0595, lamRows[lr]);
     sepDetailGeos.push(ribTop);
-    var ribBot = new THREE.BoxGeometry(2.38, 0.007, 0.022);
+    var ribBot = new THREE.BoxGeometry(2.38, 0.007, 0.024);
     ribBot.translate(0, -0.0595, lamRows[lr]);
     sepDetailGeos.push(ribBot);
   }
@@ -810,14 +793,12 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   for (var pf = 0; pf < pores.length; pf++) {
     var po = pores[pf];
     for (var side = -1; side <= 1; side += 2) {
-      var fxPos = po.x + side * 0.055;
+      var fxPos = po.x + side * 0.068;
       var fibLen = po.rz * 1.42;
-      var fibTop = new THREE.CylinderGeometry(0.0038, 0.0038, fibLen, 6);
-      fibTop.rotateX(Math.PI * 0.5);
+      var fibTop = new THREE.BoxGeometry(0.007, 0.006, fibLen);
       fibTop.translate(fxPos, 0.056, po.z);
       sepDetailGeos.push(fibTop);
-      var fibBot = new THREE.CylinderGeometry(0.0038, 0.0038, fibLen, 6);
-      fibBot.rotateX(Math.PI * 0.5);
+      var fibBot = new THREE.BoxGeometry(0.007, 0.006, fibLen);
       fibBot.translate(fxPos, -0.056, po.z);
       sepDetailGeos.push(fibBot);
     }
@@ -847,7 +828,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   var cerShape = makeChamferSquareShape(1.29, 1.29, 0.10, 0.18);
   for (var cpIdx = 0; cpIdx < pores.length; cpIdx++) {
     var prC = pores[cpIdx];
-    cerShape.holes.push(makeEllipseHole(prC.x, -prC.z, prC.rx + 0.004, prC.rz + 0.004, 12));
+    cerShape.holes.push(makeEllipseHole(prC.x, -prC.z, prC.rx + 0.004, prC.rz + 0.004, 8));
   }
   var cerWebGeos = [extrudeHorizontal(cerShape, cerWebYMin, 0.011, 0.002, 0.003, 1)];
 
@@ -863,47 +844,47 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
 
   var cerGrainLight = [];
   var cerGrainWarm = [];
-  var cerProtoA = new THREE.OctahedronGeometry(1, 1);
+  var cerProtoA = new THREE.OctahedronGeometry(1, 0);
   if (cerProtoA.index) { var tA = cerProtoA.toNonIndexed(); cerProtoA.dispose(); cerProtoA = tA; }
   cerProtoA.computeVertexNormals();
   var cerProtoB = new THREE.IcosahedronGeometry(1, 0);
   if (cerProtoB.index) { var tB = cerProtoB.toNonIndexed(); cerProtoB.dispose(); cerProtoB = tB; }
   cerProtoB.computeVertexNormals();
 
-  var cerStep = 0.132;
+  var cerStep = 0.19;
   var cerRowDz = cerStep * 0.866;
   var cerPlaced = [];
-  for (var cr = -9; cr <= 9; cr++) {
+  for (var cr = -6; cr <= 6; cr++) {
     var cz = cr * cerRowDz;
     var cShift = (Math.abs(cr) % 2 === 1) ? cerStep * 0.5 : 0;
-    for (var cc = -9; cc <= 9; cc++) {
-      var cx = cc * cerStep + cShift + rRange(-0.018, 0.018);
-      var cz2 = cz + rRange(-0.018, 0.018);
+    for (var cc = -6; cc <= 6; cc++) {
+      var cx = cc * cerStep + cShift + rRange(-0.022, 0.022);
+      var cz2 = cz + rRange(-0.022, 0.022);
       if (Math.abs(cx) > 1.24 || Math.abs(cz2) > 1.24) continue;
       if (cx + cz2 > 2.34) continue;
-      var rx = rRange(0.032, 0.044);
-      var rz = rRange(0.028, 0.042);
-      var ry = rRange(0.018, 0.025);
-      if (insideAnyPore(cx, cz2, Math.max(rx, rz) + 0.005)) continue;
-      var cy = 0.088 + ry + rRange(0.0, 0.003);
-      if (cy + ry > 0.140) cy = 0.140 - ry;
+      var rx2 = rRange(0.044, 0.058);
+      var rz2 = rRange(0.038, 0.054);
+      var ry2 = rRange(0.020, 0.026);
+      if (insideAnyPore(cx, cz2, Math.max(rx2, rz2) + 0.005)) continue;
+      var cy = 0.088 + ry2 + rRange(0.0, 0.003);
+      if (cy + ry2 > 0.140) cy = 0.140 - ry2;
       var cg = (rand() > 0.45 ? cerProtoA : cerProtoB).clone();
       tmpE.set(rRange(-0.3, 0.3), rand() * Math.PI * 2, rRange(-0.3, 0.3));
       tmpQ.setFromEuler(tmpE);
-      tmpM.compose(new THREE.Vector3(cx, cy, cz2), tmpQ, new THREE.Vector3(rx, ry, rz));
+      tmpM.compose(new THREE.Vector3(cx, cy, cz2), tmpQ, new THREE.Vector3(rx2, ry2, rz2));
       cg.applyMatrix4(tmpM);
       if (rand() > 0.38) cerGrainLight.push(cg);
       else cerGrainWarm.push(cg);
-      cerPlaced.push({ x: cx, z: cz2, r: Math.max(rx, rz) });
+      cerPlaced.push({ x: cx, z: cz2, r: Math.max(rx2, rz2) });
     }
   }
 
-  for (var cf = 0; cf < 110; cf++) {
+  for (var cf = 0; cf < 55; cf++) {
     var fx2 = rRange(-1.21, 1.21);
     var fz2 = rRange(-1.21, 1.21);
     if (fx2 + fz2 > 2.32) continue;
-    var fr = rRange(0.015, 0.022);
-    var fy = rRange(0.012, 0.017);
+    var fr = rRange(0.018, 0.026);
+    var fy = rRange(0.013, 0.018);
     if (insideAnyPore(fx2, fz2, fr + 0.005)) continue;
     var okC = true;
     for (var cp2 = 0; cp2 < cerPlaced.length; cp2++) {
@@ -915,7 +896,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       }
     }
     if (!okC) continue;
-    var cg2 = cerProtoB.clone();
+    var cg2 = cerProtoA.clone();
     tmpE.set(rRange(-0.4, 0.4), rand() * Math.PI * 2, rRange(-0.4, 0.4));
     tmpQ.setFromEuler(tmpE);
     tmpM.compose(new THREE.Vector3(fx2, 0.088 + fy, fz2), tmpQ, new THREE.Vector3(fr, fy, fr * 0.9));
@@ -960,13 +941,10 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
 
   function makeGraphiteFlakeGeo(verts, halfH) {
     var h = halfH;
-    var vBot = verts.map(function (v) { return [v[0] * 0.96, v[1] * 0.96]; });
-    var vMid = verts;
-    var vTop = verts.map(function (v) { return [v[0] * 0.88, v[1] * 0.88]; });
-    var g1 = makePolygonalPrism(vBot, -h, -h * 0.30, 0.004, 0.94);
-    var g2 = makePolygonalPrism(vMid, -h * 0.30, h * 0.36, 0.004, 0.95);
-    var g3 = makePolygonalPrism(vTop, h * 0.36, h, 0.004, 0.92);
-    return mergeGeos([g1, g2, g3]);
+    var vTop = verts.map(function (v) { return [v[0] * 0.90, v[1] * 0.90]; });
+    var g1 = makePolygonalPrism(verts, -h, h * 0.08, 0.004, 0.95);
+    var g2 = makePolygonalPrism(vTop, h * 0.08, h, 0.004, 0.92);
+    return mergeGeos([g1, g2]);
   }
 
   function makeSeiFlakeShellGeo(verts, rMax, halfH) {
@@ -1011,7 +989,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     var rIn = rSi + 0.006;
     var rOut = rSi + 0.019;
     var maxAng = 2.12;
-    var steps = 10;
+    var steps = 6;
     var pts = [];
     pts.push(new THREE.Vector2(0.0003, rIn));
     for (var i = 1; i <= steps; i++) {
@@ -1025,7 +1003,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       pts.push(new THREE.Vector2(rOut * Math.sin(a2), rOut * Math.cos(a2)));
     }
     pts.push(new THREE.Vector2(0.0003, rOut));
-    return new THREE.LatheGeometry(pts, 16);
+    return new THREE.LatheGeometry(pts, 12);
   }
 
   var anodeGrp = new THREE.Group();
@@ -1044,8 +1022,8 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     var slots = [];
     for (var gx = -2; gx <= 2; gx++) {
       for (var gz = -2; gz <= 2; gz++) {
-        var sx = gx * 0.47 + (tIdx === 1 ? (gz % 2 === 0 ? 0.11 : -0.11) : 0);
-        var sz = gz * 0.47 + (tIdx === 1 ? 0.06 : -0.04);
+        var sx = gx * 0.48 + (tIdx === 1 ? (gz % 2 === 0 ? 0.11 : -0.11) : 0);
+        var sz = gz * 0.48 + (tIdx === 1 ? 0.06 : -0.04);
         slots.push({ x: sx, z: sz });
       }
     }
@@ -1053,7 +1031,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     for (var sl = 0; sl < slots.length; sl++) {
       var candX = slots[sl].x + rRange(-0.075, 0.075);
       var candZ = slots[sl].z + rRange(-0.075, 0.075);
-      var rG = rRange(0.132, 0.168);
+      var rG = rRange(0.135, 0.170);
       var halfH = rRange(0.032, 0.040);
       var rEnv = rG + 0.028;
       if (Math.abs(candX) + rEnv > 1.24 || Math.abs(candZ) + rEnv > 1.24) continue;
@@ -1085,10 +1063,10 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       var tiltX = rRange(-0.13, 0.13);
       var tiltZ = rRange(-0.13, 0.13);
       var yaw = rand() * Math.PI * 2;
-      var cy = tY + rRange(-0.008, 0.008);
+      var cy2 = tY + rRange(-0.008, 0.008);
       tmpE.set(tiltX, yaw, tiltZ, 'YXZ');
       tmpQ.setFromEuler(tmpE);
-      tmpM.compose(new THREE.Vector3(candX, cy, candZ), tmpQ, new THREE.Vector3(1, 1, 1));
+      tmpM.compose(new THREE.Vector3(candX, cy2, candZ), tmpQ, new THREE.Vector3(1, 1, 1));
 
       var flakeGeo = makeGraphiteFlakeGeo(verts, halfH);
       flakeGeo.applyMatrix4(tmpM);
@@ -1099,17 +1077,17 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       seiGeo.applyMatrix4(tmpM);
       seiFlakeGeos.push(seiGeo);
 
-      var unitObj = { x: candX, y: cy, z: candZ, rEnv: rEnv, tier: tIdx, isSi: false };
+      var unitObj = { x: candX, y: cy2, z: candZ, rEnv: rEnv, tier: tIdx, isSi: false };
       tierUnits.push(unitObj);
       anodeUnits.push(unitObj);
     }
 
     var siPlaced = 0;
-    for (var attempt = 0; attempt < 260 && siPlaced < 6; attempt++) {
+    for (var attempt = 0; attempt < 240 && siPlaced < 5; attempt++) {
       var sx2 = rRange(-1.12, 1.12);
       var sz2 = rRange(-1.12, 1.12);
       if (sx2 + sz2 > 2.22) continue;
-      var rSi = rRange(0.056, 0.070);
+      var rSi = rRange(0.058, 0.072);
       var rEnvSi = rSi + 0.024;
       var okSi = true;
       for (var eu2 = 0; eu2 < tierUnits.length; eu2++) {
@@ -1124,7 +1102,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
       if (!okSi) continue;
 
       var sy = tY + rRange(-0.006, 0.006);
-      var siGeo = new THREE.DodecahedronGeometry(rSi, 1);
+      var siGeo = new THREE.DodecahedronGeometry(rSi, 0);
       if (siGeo.index) { var nSi = siGeo.toNonIndexed(); siGeo.dispose(); siGeo = nSi; }
       siGeo.computeVertexNormals();
       tmpE.set(rand() * 3, rand() * 3, rand() * 3);
@@ -1175,11 +1153,9 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     var profile = [
       [0.0003, 0.0],
       [rBase, 0.0],
-      [rBase * 0.86, 0.10],
-      [rWaist, 0.35],
-      [rBulb, 0.68],
-      [rBulb * 0.92, 0.86],
-      [rBulb * 0.55, 0.96],
+      [rWaist, 0.36],
+      [rBulb, 0.72],
+      [rBulb * 0.62, 0.94],
       [0.0003, 1.0]
     ];
     if (sgn > 0) {
@@ -1191,11 +1167,11 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
         pts.push(new THREE.Vector2(profile[j][0], yBase - profile[j][1] * absH));
       }
     }
-    return new THREE.LatheGeometry(pts, 12);
+    return new THREE.LatheGeometry(pts, 10);
   }
 
   function addSolvatedIon(ionList, ringList, x, y, z) {
-    var core = new THREE.IcosahedronGeometry(0.011, 1);
+    var core = new THREE.IcosahedronGeometry(0.011, 0);
     core.translate(x, y, z);
     ionList.push(core);
     for (var k = 0; k < 4; k++) {
@@ -1238,7 +1214,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   var lyteUpIonGeos = [];
 
   var upSheetShape = makeChamferSquareShape(1.27, 1.27, 0.11, 0.18);
-  lyteUpSheetGeos.push(extrudeHorizontal(upSheetShape, 0.146, 0.018, 0.007, 0.009, 3));
+  lyteUpSheetGeos.push(extrudeHorizontal(upSheetShape, 0.146, 0.018, 0.007, 0.009, 1));
 
   function clearRadiusInCathode(x, y, z) {
     var minC = 1.0;
@@ -1263,8 +1239,8 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   }
 
   var upLobesPlaced = [];
-  for (var ux = -1.04; ux <= 1.05; ux += 0.34) {
-    for (var uz = -1.04; uz <= 1.05; uz += 0.34) {
+  for (var ux = -0.96; ux <= 0.97; ux += 0.44) {
+    for (var uz = -0.96; uz <= 0.97; uz += 0.44) {
       var lx = ux + rRange(-0.08, 0.08);
       var lz = uz + rRange(-0.08, 0.08);
       if (Math.abs(lx) > 1.15 || Math.abs(lz) > 1.15) continue;
@@ -1283,7 +1259,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
         }
         if (worst >= 0.030) {
           bestTip = hTry;
-          bestR = Math.min(0.056, worst - 0.008);
+          bestR = Math.min(0.058, worst - 0.008);
           break;
         }
       }
@@ -1312,9 +1288,9 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     }
   }
 
-  for (var ui2 = 0; ui2 < 8; ui2++) {
-    var ia = (ui2 / 8) * Math.PI * 2 + 0.4;
-    var ir = 0.42 + (ui2 % 2) * 0.48;
+  for (var ui2 = 0; ui2 < 6; ui2++) {
+    var ia = (ui2 / 6) * Math.PI * 2 + 0.4;
+    var ir = 0.44 + (ui2 % 2) * 0.46;
     addSolvatedIon(lyteUpIonGeos, lyteUpLobeGeos, Math.cos(ia) * ir, 0.163, Math.sin(ia) * ir);
   }
 
@@ -1328,28 +1304,26 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   var lyteDnIonGeos = [];
 
   var dnSheetShape = makeChamferSquareShape(1.27, 1.27, 0.11, 0.18);
-  lyteDnSheetGeos.push(extrudeHorizontal(dnSheetShape, -0.112, 0.023, 0.007, 0.009, 3));
+  lyteDnSheetGeos.push(extrudeHorizontal(dnSheetShape, -0.112, 0.023, 0.007, 0.009, 1));
 
   var plugProfile = [
     new THREE.Vector2(0.0003, -0.076),
-    new THREE.Vector2(1.18, -0.076),
-    new THREE.Vector2(1.06, -0.068),
+    new THREE.Vector2(1.16, -0.076),
     new THREE.Vector2(0.95, -0.050),
     new THREE.Vector2(0.84, -0.005),
-    new THREE.Vector2(0.94, 0.038),
-    new THREE.Vector2(1.00, 0.052),
+    new THREE.Vector2(0.98, 0.048),
     new THREE.Vector2(0.70, 0.048),
     new THREE.Vector2(0.0003, 0.044)
   ];
-  var plugProto = new THREE.LatheGeometry(plugProfile, 12);
+  var plugProto = new THREE.LatheGeometry(plugProfile, 10);
   for (var pIdx = 0; pIdx < pores.length; pIdx++) {
     var po2 = pores[pIdx];
     var pClone = plugProto.clone();
-    pClone.scale(0.035, 1.0, 0.025);
+    pClone.scale(0.044, 1.0, 0.030);
     pClone.translate(po2.x, 0, po2.z);
     lyteDnPlugGeos.push(pClone);
-    if (pIdx % 4 === 0) {
-      var core = new THREE.IcosahedronGeometry(0.010, 1);
+    if (pIdx % 3 === 0) {
+      var core = new THREE.IcosahedronGeometry(0.011, 0);
       core.translate(po2.x, -0.008 + ((pIdx % 3) - 1) * 0.022, po2.z);
       lyteDnIonGeos.push(core);
     }
@@ -1357,8 +1331,8 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
   plugProto.dispose();
 
   var dnLobesPlaced = [];
-  for (var ax = -1.02; ax <= 1.03; ax += 0.34) {
-    for (var az = -1.02; az <= 1.03; az += 0.34) {
+  for (var ax = -0.96; ax <= 0.97; ax += 0.44) {
+    for (var az = -0.96; az <= 0.97; az += 0.44) {
       var lx2 = ax + rRange(-0.08, 0.08);
       var lz2 = az + rRange(-0.08, 0.08);
       if (Math.abs(lx2) > 1.14 || Math.abs(lz2) > 1.14) continue;
@@ -1373,7 +1347,7 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
         if (cl3 < minCl) minCl = cl3;
       }
       if (minCl < 0.032) continue;
-      var lobeR = Math.min(0.058, minCl - 0.010);
+      var lobeR = Math.min(0.060, minCl - 0.010);
 
       var ovDn = false;
       for (var dl = 0; dl < dnLobesPlaced.length; dl++) {
@@ -1399,9 +1373,9 @@ window.GEMINI_MODELS.batt_elec = function (THREE) {
     }
   }
 
-  for (var di = 0; di < 8; di++) {
-    var da = (di / 8) * Math.PI * 2 + 0.2;
-    var dr = 0.36 + (di % 2) * 0.52;
+  for (var di = 0; di < 6; di++) {
+    var da = (di / 6) * Math.PI * 2 + 0.2;
+    var dr = 0.38 + (di % 2) * 0.50;
     addSolvatedIon(lyteDnIonGeos, lyteDnPlugGeos, Math.cos(da) * dr, -0.093, Math.sin(da) * dr);
   }
 

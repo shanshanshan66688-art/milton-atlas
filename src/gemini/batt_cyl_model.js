@@ -227,11 +227,11 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       var ang = this.a0 + (this.a1 - this.a0) * t;
       var r = this.radius;
       if (this.hookLen > 0) {
-        if (t < 0.04) {
-          var u0 = 1 - t / 0.04;
+        if (t < 0.05) {
+          var u0 = 1 - t / 0.05;
           r -= this.hookInward * u0 * u0;
-        } else if (t > 0.96) {
-          var u1 = (t - 0.96) / 0.04;
+        } else if (t > 0.95) {
+          var u1 = (t - 0.95) / 0.05;
           r -= this.hookInward * u1 * u1;
         }
       }
@@ -239,12 +239,12 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
   }
 
-  // --- Shared Procedural Geometry Toolkit ---
+  // --- Shared Procedural Geometry Toolkit (Lightweight Mesh Budget) ---
 
   function makeLathe(pts, segs, phiStart, phiLen) {
     var v2 = [];
     for (var i = 0; i < pts.length; i++) v2.push(new THREE.Vector2(pts[i][0], pts[i][1]));
-    return new THREE.LatheGeometry(v2, segs || 64, phiStart || 0, phiLen || TAU);
+    return new THREE.LatheGeometry(v2, segs || 28, phiStart || 0, phiLen || TAU);
   }
 
   function addLathe(parent, pts, mat, segs, phiStart, phiLen) {
@@ -261,13 +261,13 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
   }
 
   function addTorus(parent, radius, tube, y, mat, rSeg, tSeg) {
-    var g = new THREE.TorusGeometry(radius, tube, rSeg || 12, tSeg || 64);
+    var g = new THREE.TorusGeometry(radius, tube, rSeg || 5, tSeg || 28);
     g.rotateX(PI * 0.5);
     return addMesh(parent, g, mat, 0, y, 0);
   }
 
   function addTube(parent, curve, tSegs, radius, rSegs, closed, mat) {
-    var g = new THREE.TubeGeometry(curve, tSegs, radius, rSegs || 8, !!closed);
+    var g = new THREE.TubeGeometry(curve, tSegs, radius, rSegs || 4, !!closed);
     return addMesh(parent, g, mat);
   }
 
@@ -280,8 +280,8 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       bevelEnabled: bt > 0 && bs > 0,
       bevelThickness: bt,
       bevelSize: bs,
-      bevelSegments: 2,
-      curveSegments: curveSegs || 40
+      bevelSegments: 1,
+      curveSegments: curveSegs || 20
     });
     geo.rotateX(-PI * 0.5);
     geo.translate(0, yBot + bt, 0);
@@ -299,11 +299,11 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     return s;
   }
 
-  // Clockwise rounded sector cutout path for ExtrudeGeometry holes
+  // Clockwise chamfered sector cutout path for ExtrudeGeometry holes (zero hidden curve bloat)
   function makeRadialSlotPath(r0, r1, a0, a1, arcSteps) {
-    var seg = arcSteps || 10;
-    var ea = Math.min((a1 - a0) * 0.20, 0.075);
-    var er = Math.min((r1 - r0) * 0.24, 0.028);
+    var seg = arcSteps || 4;
+    var ea = Math.min((a1 - a0) * 0.18, 0.068);
+    var er = Math.min((r1 - r0) * 0.22, 0.024);
     var p = new THREE.Path();
     var aStart = a1 - ea;
     var aEnd = a0 + ea;
@@ -312,23 +312,31 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       var a = aStart + (aEnd - aStart) * (i / seg);
       p.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
     }
-    p.quadraticCurveTo(Math.cos(a0) * r1, Math.sin(a0) * r1, Math.cos(a0) * (r1 - er), Math.sin(a0) * (r1 - er));
+    p.lineTo(Math.cos(a0) * (r1 - er), Math.sin(a0) * (r1 - er));
     p.lineTo(Math.cos(a0) * (r0 + er), Math.sin(a0) * (r0 + er));
-    p.quadraticCurveTo(Math.cos(a0) * r0, Math.sin(a0) * r0, Math.cos(aEnd) * r0, Math.sin(aEnd) * r0);
+    p.lineTo(Math.cos(aEnd) * r0, Math.sin(aEnd) * r0);
     for (var j = 1; j <= seg; j++) {
       var b = aEnd + (aStart - aEnd) * (j / seg);
       p.lineTo(Math.cos(b) * r0, Math.sin(b) * r0);
     }
-    p.quadraticCurveTo(Math.cos(a1) * r0, Math.sin(a1) * r0, Math.cos(a1) * (r0 + er), Math.sin(a1) * (r0 + er));
+    p.lineTo(Math.cos(a1) * (r0 + er), Math.sin(a1) * (r0 + er));
     p.lineTo(Math.cos(a1) * (r1 - er), Math.sin(a1) * (r1 - er));
-    p.quadraticCurveTo(Math.cos(a1) * r1, Math.sin(a1) * r1, Math.cos(aStart) * r1, Math.sin(aStart) * r1);
     p.closePath();
     return p;
   }
 
-  function makeCircleHole(cx, cy, r) {
+  // Clockwise polygonal circular hole (keeps triangle count exact for small ports)
+  function makePolyHole(cx, cy, r, sides) {
+    var n = sides || 8;
     var h = new THREE.Path();
-    h.absarc(cx, cy, r, 0, TAU, true);
+    for (var i = 0; i < n; i++) {
+      var ang = TAU * (1 - i / n);
+      var px = cx + Math.cos(ang) * r;
+      var py = cy + Math.sin(ang) * r;
+      if (i === 0) h.moveTo(px, py);
+      else h.lineTo(px, py);
+    }
+    h.closePath();
     return h;
   }
 
@@ -384,13 +392,9 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       mx /= ml;
       mz /= ml;
 
-      // Top (+Y)
       pushQuad(ox0, yTop, oz0, ix0, yTop, iz0, ix1, yTop, iz1, ox1, yTop, oz1, 0, 1, 0);
-      // Bottom (-Y)
       pushQuad(ox0, yBot, oz0, ox1, yBot, oz1, ix1, yBot, iz1, ix0, yBot, iz0, 0, -1, 0);
-      // Outer (+N)
       pushQuad(ox0, yTop, oz0, ox1, yTop, oz1, ox1, yBot, oz1, ox0, yBot, oz0, mx, 0, mz);
-      // Inner (-N)
       pushQuad(ix0, yTop, iz0, ix0, yBot, iz0, ix1, yBot, iz1, ix1, yTop, iz1, -mx, 0, -mz);
     }
 
@@ -412,9 +416,9 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     return geo;
   }
 
-  // Arched trapezoidal folded foil petal along +X for crushed tabless end-faces
+  // Arched trapezoidal folded foil petal along +X for crushed tabless end-faces (20 tris/petal)
   function buildFoldedPetalGeo(len, wIn, wOut, thick, arch, foldDrop) {
-    var segs = 4;
+    var segs = 2;
     var h = thick * 0.5;
     var st = [];
     for (var i = 0; i <= segs; i++) {
@@ -443,10 +447,10 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       var tl1 = [p1.x, p1.y + h, -p1.hw], tr1 = [p1.x, p1.y + h, p1.hw];
       var bl1 = [p1.x, p1.y - h, -p1.hw], br1 = [p1.x, p1.y - h, p1.hw];
 
-      quad(tl0, tr0, tr1, tl1); // Top
-      quad(bl0, bl1, br1, br0); // Bottom
-      quad(tr0, br0, br1, tr1); // +Z side
-      quad(tl0, tl1, bl1, bl0); // -Z side
+      quad(tl0, tr0, tr1, tl1);
+      quad(bl0, bl1, br1, br0);
+      quad(tr0, br0, br1, tr1);
+      quad(tl0, tl1, bl1, bl0);
     }
 
     var s0 = st[0], sN = st[segs];
@@ -471,42 +475,35 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
 
     // Closed CCW lathe profile (outer bottom -> roll groove -> top lip -> inner bore -> floor weld pad)
     var canProf = [
-      [0.000, yB + 0.008], [0.115, yB + 0.008], [0.125, yB], [0.355, yB],
-      [0.365, yB + 0.009], [0.435, yB + 0.009], [0.445, yB], [0.565, yB],
-      [0.575, yB + 0.009], [0.638, yB + 0.009], [0.648, yB], [0.725, yB],
-      [0.744, yB + 0.006], [0.758, yB + 0.018], [rOut, yB + 0.036],
-      [rOut, D.canGrooveY0 - 0.004], [rOut - 0.005, D.canGrooveY0 + 0.006],
-      [D.canGrooveROut + 0.007, 1.198], [D.canGrooveROut, 1.212],
-      [D.canGrooveROut + 0.007, 1.227], [rOut - 0.005, D.canGrooveY1 - 0.004],
-      [rOut, D.canGrooveY1 + 0.005], [rOut, yT - 0.009],
-      [rOut - 0.007, yT], [rIn + 0.007, yT], [rIn, yT - 0.008],
-      [rIn, D.canLedgeY + 0.004], [rIn - 0.004, D.canLedgeY],
-      [D.canLedgeRIn + 0.004, D.canLedgeY], [D.canLedgeRIn, D.canLedgeY - 0.004],
-      [D.canLedgeRIn, D.canGrooveY1 + 0.004], [D.canGrooveRIn + 0.007, 1.227],
-      [D.canGrooveRIn, 1.212], [D.canGrooveRIn + 0.007, 1.198],
-      [rIn - 0.004, D.canGrooveY0 + 0.004], [rIn, D.canGrooveY0 - 0.006],
-      [rIn, D.canFloorY + 0.022], [rIn - 0.014, D.canFloorY + 0.006],
-      [rIn - 0.030, D.canFloorY], [D.canBossR + 0.010, D.canFloorY],
-      [D.canBossR, D.canBossY], [0.000, D.canBossY]
+      [0.000, yB + 0.008], [0.118, yB + 0.008], [0.128, yB], [0.360, yB],
+      [0.370, yB + 0.009], [0.435, yB + 0.009], [0.445, yB], [0.570, yB],
+      [0.580, yB + 0.009], [0.638, yB + 0.009], [0.648, yB], [0.730, yB],
+      [0.752, yB + 0.012], [rOut, yB + 0.034],
+      [rOut, D.canGrooveY0], [D.canGrooveROut, 1.212], [rOut, D.canGrooveY1],
+      [rOut, yT - 0.008], [rOut - 0.007, yT], [rIn + 0.007, yT], [rIn, yT - 0.008],
+      [rIn, D.canLedgeY], [D.canLedgeRIn, D.canLedgeY],
+      [D.canLedgeRIn, D.canGrooveY1], [D.canGrooveRIn, 1.212], [rIn, D.canGrooveY0],
+      [rIn, D.canFloorY + 0.018], [rIn - 0.022, D.canFloorY],
+      [D.canBossR + 0.008, D.canFloorY], [D.canBossR, D.canBossY], [0.000, D.canBossY]
     ];
-    addLathe(g, canProf, M.steelCan, 80);
+    addLathe(g, canProf, M.steelCan, 32);
 
     // Bright burnished rim bevel collar & lower drawn-radius accent bands
-    addTorus(g, (rOut + rIn) * 0.5, 0.0075, yT - 0.003, M.steelBright, 10, 72);
+    addTorus(g, (rOut + rIn) * 0.5, 0.0075, yT - 0.003, M.steelBright, 6, 32);
     addLathe(g, [
       [rOut, 1.292], [rOut + 0.0018, 1.295], [rOut + 0.0018, 1.320], [rOut, 1.323]
-    ], M.steelWeld, 72);
+    ], M.steelWeld, 32);
     addLathe(g, [
       [rOut, yB + 0.055], [rOut + 0.0014, yB + 0.058], [rOut + 0.0014, yB + 0.088], [rOut, yB + 0.091]
-    ], M.steelBright, 72);
+    ], M.steelBright, 32);
 
     // Roll-groove subtle compression highlight ring
-    addTorus(g, D.canGrooveROut + 0.001, 0.004, 1.212, M.steelBright, 10, 72);
+    addTorus(g, D.canGrooveROut + 0.001, 0.004, 1.212, M.steelBright, 5, 32);
 
-    // 24 precision rim-indexing micro flutes around top weld collar
-    var tickGeo = new THREE.BoxGeometry(0.010, 0.018, 0.004);
-    for (var i = 0; i < 24; i++) {
-      var a = (i / 24) * TAU;
+    // 12 precision rim-indexing micro flutes around top weld collar
+    var tickGeo = new THREE.BoxGeometry(0.012, 0.018, 0.005);
+    for (var i = 0; i < 12; i++) {
+      var a = (i / 12) * TAU;
       var tm = new THREE.Mesh(tickGeo, M.steelBright);
       tm.position.set(Math.cos(a) * (rOut + 0.001), 1.307, Math.sin(a) * (rOut + 0.001));
       tm.rotation.y = -a + PI * 0.5;
@@ -514,9 +511,9 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
 
     // Bottom stamped structural stiffening features (recessed annular rings + 6 radial ribs)
-    addTorus(g, 0.400, 0.005, yB + 0.006, M.steelWeld, 8, 64);
-    addTorus(g, 0.606, 0.005, yB + 0.006, M.steelWeld, 8, 64);
-    addTorus(g, 0.120, 0.0045, yB + 0.005, M.steelBright, 8, 48);
+    addTorus(g, 0.400, 0.005, yB + 0.006, M.steelWeld, 5, 24);
+    addTorus(g, 0.606, 0.005, yB + 0.006, M.steelWeld, 5, 24);
+    addTorus(g, 0.120, 0.0045, yB + 0.005, M.steelBright, 5, 16);
 
     var botRibGeo = new THREE.BoxGeometry(0.195, 0.006, 0.022);
     for (var b = 0; b < 6; b++) {
@@ -528,7 +525,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
 
     // Internal floor negative weld contact ring
-    addTorus(g, 0.155, 0.0035, D.canBossY + 0.001, M.steelBright, 8, 48);
+    addTorus(g, 0.155, 0.0035, D.canBossY + 0.001, M.steelBright, 5, 20);
 
     return g;
   }
@@ -549,7 +546,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [rIn + 0.004, hh - 0.018], [rIn + 0.004, -hh + 0.018],
       [rIn + 0.005, -hh + 0.014]
     ];
-    addLathe(g, coreProf, M.jrAnode, 72);
+    addLathe(g, coreProf, M.jrAnode, 32);
 
     // Outer ceramic-coated separator final wrap sleeve
     var wrapProf = [
@@ -557,7 +554,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [rOut - 0.002, hh - 0.008], [rOut - 0.006, hh - 0.008],
       [rOut - 0.006, -hh + 0.008]
     ];
-    addLathe(g, wrapProf, M.jrSep, 72);
+    addLathe(g, wrapProf, M.jrSep, 32);
 
     // Authentic longitudinal separator wrap termination overlap edge
     var seamAng = 0.42;
@@ -576,7 +573,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       addLathe(g, [
         [rOut - 0.002, ty - th], [rOut + 0.0018, ty - th + 0.003],
         [rOut + 0.0018, ty + th - 0.003], [rOut - 0.002, ty + th]
-      ], M.jrTape, 72);
+      ], M.jrTape, 32);
 
       var lap = new THREE.Mesh(lapGeo, M.jrTape);
       lap.position.set(Math.cos(seamAng) * (rOut + 0.0018), ty, Math.sin(seamAng) * (rOut + 0.0018));
@@ -584,14 +581,14 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       g.add(lap);
     }
 
-    // Inner bore starter liner with 12 subtle mandrel winding impression ribs
+    // Inner bore starter liner with 6 mandrel winding impression ribs
     addLathe(g, [
       [rIn, -hh + 0.012], [rIn + 0.004, -hh + 0.012],
       [rIn + 0.004, hh - 0.012], [rIn, hh - 0.012], [rIn, -hh + 0.012]
-    ], M.jrSep, 48);
-    var boreRibGeo = new THREE.BoxGeometry(0.003, hh * 2 - 0.040, 0.006);
-    for (var r = 0; r < 12; r++) {
-      var ra = (r / 12) * TAU;
+    ], M.jrSep, 20);
+    var boreRibGeo = new THREE.BoxGeometry(0.003, hh * 2 - 0.040, 0.008);
+    for (var r = 0; r < 6; r++) {
+      var ra = (r / 6) * TAU;
       var br = new THREE.Mesh(boreRibGeo, M.jrCathode);
       br.position.set(Math.cos(ra) * (rIn + 0.002), 0, Math.sin(ra) * (rIn + 0.002));
       br.rotation.y = -ra;
@@ -599,8 +596,8 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
 
     // True 3D Archimedean spiral winding texture on BOTH top and bottom end-faces
-    var turns = 11;
-    var steps = turns * 32;
+    var turns = 8;
+    var steps = turns * 14;
     var rStart = rIn + 0.014;
     var rEnd = rOut - 0.014;
 
@@ -617,19 +614,19 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       // 1. Overhanging ceramic separator spiral (brightest proud ridge)
       var sepGeo = buildRibbonMeshGeo(function (u) {
         return [rStart + (rEnd - rStart) * u, u * turns * TAU];
-      }, steps, false, y0Sep, y1Sep, 0.0058);
+      }, steps, false, y0Sep, y1Sep, 0.0072);
       addMesh(g, sepGeo, M.jrSep);
 
       // 2. Active cathode coating spiral (phase +120 deg)
       var catGeo = buildRibbonMeshGeo(function (u) {
         return [rStart + (rEnd - rStart) * u, TAU / 3 + u * turns * TAU];
-      }, steps, false, y0Coat, y1Coat, 0.0072);
+      }, steps, false, y0Coat, y1Coat, 0.0092);
       addMesh(g, catGeo, M.jrCathode);
 
       // 3. Gleaming metallic foil spiral edge (Al at top, Cu at bottom, phase +240 deg)
       var foilGeo = buildRibbonMeshGeo(function (u) {
         return [rStart + (rEnd - rStart) * u, (2 * TAU) / 3 + u * turns * TAU];
-      }, steps, false, y0Foil, y1Foil, 0.0042);
+      }, steps, false, y0Foil, y1Foil, 0.0054);
       addMesh(g, foilGeo, isTop ? M.foilAl : M.foilCu);
     }
 
@@ -644,7 +641,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
   function buildTabless(isTop) {
     var g = new THREE.Group();
     var dir = isTop ? 1 : -1;
-    var yRoot = isTop ? D.tabTopY0 : D.tabBotY1; // Face closest to jellyroll
+    var yRoot = isTop ? D.tabTopY0 : D.tabBotY1;
     var matMain = isTop ? M.foilAl : M.foilCu;
     var matShade = isTop ? M.foilAlShade : M.foilCuShade;
     var matWeld = isTop ? M.weldPos : M.weldNeg;
@@ -656,15 +653,15 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
 
     // 1. Base pleated/corrugated foil transition rings rising from jellyroll into folded zone
-    var ringRadii = [0.195, 0.305, 0.420, 0.535, 0.642];
-    var ringWaves = [18, 24, 30, 36, 42];
+    var ringRadii = [0.210, 0.350, 0.490, 0.630];
+    var ringWaves = [12, 16, 20, 24];
     var ypBase = yPair(0.0, 0.058);
     for (var i = 0; i < ringRadii.length; i++) {
       var rGeo = buildRibbonMeshGeo((function (rm, wv) {
         return function (u) {
-          return [rm + Math.sin(u * wv * TAU) * 0.0075, u * TAU];
+          return [rm + Math.sin(u * wv * TAU) * 0.0085, u * TAU];
         };
-      })(ringRadii[i], ringWaves[i]), ringWaves[i] * 3, true, ypBase[0], ypBase[1], 0.0055);
+      })(ringRadii[i], ringWaves[i]), ringWaves[i] * 2, true, ypBase[0], ypBase[1], 0.0065);
       addMesh(g, rGeo, i % 2 === 0 ? matMain : matShade);
     }
 
@@ -674,20 +671,19 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [D.tabRIn + 0.012, ypBacking[0]], [D.tabROut - 0.012, ypBacking[0]],
       [D.tabROut - 0.006, ypBacking[1]], [D.tabRIn + 0.008, ypBacking[1]],
       [D.tabRIn + 0.012, ypBacking[0]]
-    ], matShade, 64);
+    ], matShade, 28);
 
-    // 3. Four concentric tiers of overlapping spiral-kneaded radial foil petals
+    // 3. Three concentric tiers of overlapping spiral-kneaded radial foil petals
     var tiers = [
-      { rIn: 0.155, len: 0.132, wIn: 0.036, wOut: 0.056, cnt: 18, yaw: 0.34, hOff: 0.069 },
-      { rIn: 0.268, len: 0.148, wIn: 0.044, wOut: 0.068, cnt: 24, yaw: 0.32, hOff: 0.070 },
-      { rIn: 0.398, len: 0.152, wIn: 0.048, wOut: 0.072, cnt: 32, yaw: 0.30, hOff: 0.071 },
-      { rIn: 0.530, len: 0.142, wIn: 0.052, wOut: 0.070, cnt: 40, yaw: 0.28, hOff: 0.070 }
+      { rIn: 0.160, len: 0.175, wIn: 0.048, wOut: 0.078, cnt: 12, yaw: 0.33, hOff: 0.069 },
+      { rIn: 0.315, len: 0.195, wIn: 0.062, wOut: 0.095, cnt: 16, yaw: 0.31, hOff: 0.070 },
+      { rIn: 0.495, len: 0.178, wIn: 0.072, wOut: 0.096, cnt: 22, yaw: 0.28, hOff: 0.070 }
     ];
 
     for (var ti = 0; ti < tiers.length; ti++) {
       var tr = tiers[ti];
-      var pGeo = buildFoldedPetalGeo(tr.len, tr.wIn, tr.wOut, 0.010, 0.0075, 0.017);
-      var phase = ti * 0.17;
+      var pGeo = buildFoldedPetalGeo(tr.len, tr.wIn, tr.wOut, 0.011, 0.008, 0.017);
+      var phase = ti * 0.21;
       for (var k = 0; k < tr.cnt; k++) {
         var ang = phase + (k / tr.cnt) * TAU;
         var piv = new THREE.Group();
@@ -695,7 +691,6 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
         var pm = new THREE.Mesh(pGeo, (k + ti) % 2 === 0 ? matMain : matShade);
         var stagger = (k % 3 - 1) * 0.0018;
         pm.position.set(tr.rIn, yRoot + dir * (tr.hOff + stagger), 0);
-        // Flip cleanly around X (determinant +1) for bottom end-face, add slight pinwheel roll
         var roll = 0.075;
         pm.rotation.x = isTop ? roll : PI - roll;
         pm.rotation.y = tr.yaw * (isTop ? 1 : -1);
@@ -711,26 +706,26 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [D.tabRIn + 0.022, ypCollar[0]], [D.tabRIn + 0.022, ypCollar[1]],
       [D.tabRIn + 0.005, ypCollar[1]], [D.tabRIn, ypCollar[1] - 0.005],
       [D.tabRIn, ypCollar[0] + 0.004]
-    ], matMain, 56);
+    ], matMain, 24);
 
     addLathe(g, [
       [D.tabROut - 0.018, ypCollar[0]], [D.tabROut - 0.005, ypCollar[0]],
       [D.tabROut, ypCollar[0] + 0.006], [D.tabROut, ypCollar[1] - 0.006],
       [D.tabROut - 0.006, ypCollar[1]], [D.tabROut - 0.018, ypCollar[1]],
       [D.tabROut - 0.018, ypCollar[0]]
-    ], matMain, 72);
+    ], matMain, 32);
 
     // 5. Six flattened radial spoke laser-contact witness lanes (aligned with ccplate spokes)
     var laneGeo = new THREE.BoxGeometry(0.455, 0.006, 0.064);
-    var dimpGeo = new THREE.CylinderGeometry(0.012, 0.014, 0.004, 12);
+    var dimpGeo = new THREE.CylinderGeometry(0.013, 0.015, 0.004, 8);
     var yLane = yRoot + dir * 0.083;
     for (var s = 0; s < 6; s++) {
       var sa = (s / 6) * TAU;
       var lp = new THREE.Group();
       lp.rotation.y = sa;
       addMesh(lp, laneGeo, matWeld, 0.415, yLane, 0);
-      for (var d = 0; d < 5; d++) {
-        addMesh(lp, dimpGeo, matShade, 0.245 + d * 0.085, yRoot + dir * 0.086, 0);
+      for (var d = 0; d < 3; d++) {
+        addMesh(lp, dimpGeo, matShade, 0.265 + d * 0.145, yRoot + dir * 0.086, 0);
       }
       g.add(lp);
     }
@@ -760,17 +755,16 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     for (var i = 0; i < 6; i++) {
       var a0 = (i / 6) * TAU + spokeHalfAng;
       var a1 = ((i + 1) / 6) * TAU - spokeHalfAng;
-      plateShape.holes.push(makeRadialSlotPath(rWin0, rWin1, a0, a1, 10));
+      plateShape.holes.push(makeRadialSlotPath(rWin0, rWin1, a0, a1, 4));
 
       // Small circular electrolyte bypass holes on outer ring midway between spokes
       var am = ((i + 0.5) / 6) * TAU;
       var rh = rOut - 0.036;
-      plateShape.holes.push(makeCircleHole(Math.cos(am) * rh, Math.sin(am) * rh, 0.015));
+      plateShape.holes.push(makePolyHole(Math.cos(am) * rh, Math.sin(am) * rh, 0.015, 8));
     }
-    addExtrudeY(g, plateShape, yBot, yTop, matBody, bt, bs, 48);
+    addExtrudeY(g, plateShape, yBot, yTop, matBody, bt, bs, 20);
 
-    // 2. Outer stiffened rim collar with 12 micro stress-relief perimeter lugs
-    var rimDir = isTop ? 1 : -1;
+    // 2. Outer stiffened rim collar with 6 stress-relief perimeter lugs
     var rimY0 = isTop ? yBot : yTop;
     var rimY1 = isTop ? yTop + 0.006 : yBot - 0.006;
     var rLo = Math.min(rimY0, rimY1), rHi = Math.max(rimY0, rimY1);
@@ -778,11 +772,11 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [rOut - 0.022, rLo], [rOut - 0.004, rLo], [rOut, rLo + 0.004],
       [rOut, rHi - 0.004], [rOut - 0.004, rHi], [rOut - 0.022, rHi],
       [rOut - 0.022, rLo]
-    ], matBody, 72);
+    ], matBody, 32);
 
-    var lugGeo = new THREE.BoxGeometry(0.018, 0.014, 0.024);
-    for (var lg = 0; lg < 12; lg++) {
-      var la = ((lg + 0.5) / 12) * TAU;
+    var lugGeo = new THREE.BoxGeometry(0.020, 0.014, 0.028);
+    for (var lg = 0; lg < 6; lg++) {
+      var la = ((lg + 0.5) / 6) * TAU;
       var lm = new THREE.Mesh(lugGeo, matWeld);
       lm.position.set(Math.cos(la) * (rOut - 0.014), isTop ? yTop - 0.004 : yBot + 0.004, Math.sin(la) * (rOut - 0.014));
       lm.rotation.y = -la;
@@ -795,30 +789,30 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
         [rHole, yBot], [rHub, yBot], [rHub, yTop + 0.006],
         [rHub - 0.010, D.ccPosBossY1], [rHole + 0.008, D.ccPosBossY1],
         [rHole, D.ccPosBossY1 - 0.006], [rHole, yBot]
-      ], matBody, 64);
+      ], matBody, 24);
 
       // Double concentric oscillating laser-weld rings on positive terminal hub
-      addTube(g, new RingWobbleCurve(0.145, D.ccPosBossY1 - 0.001, 0.006, 20, 0, TAU, 0.001), 160, 0.0045, 7, true, matWeld);
-      addTube(g, new RingWobbleCurve(0.194, D.ccPosBossY1 - 0.001, 0.006, 26, 0, TAU, 0.001), 180, 0.0045, 7, true, matWeld);
+      addTube(g, new RingWobbleCurve(0.145, D.ccPosBossY1 - 0.001, 0.006, 12, 0, TAU, 0.001), 48, 0.0048, 4, true, matWeld);
+      addTube(g, new RingWobbleCurve(0.194, D.ccPosBossY1 - 0.001, 0.006, 14, 0, TAU, 0.001), 56, 0.0048, 4, true, matWeld);
     } else {
       // Negative collector downward stepped weld boss contacting steel can bottom pad
       addLathe(g, [
         [rHole, D.ccNegBossY0 + 0.004], [rHole + 0.006, D.ccNegBossY0],
         [rHub - 0.008, D.ccNegBossY0], [rHub, D.ccNegBossY0 + 0.006],
         [rHub, yTop], [rHole, yTop], [rHole, D.ccNegBossY0 + 0.004]
-      ], matBody, 64);
+      ], matBody, 24);
 
       // Concentric thermal-relief groove & rosette laser weld on negative central boss
-      addTorus(g, 0.172, 0.005, D.ccNegBossY0 + 0.003, matWeld, 8, 56);
-      addTube(g, new RingWobbleCurve(0.142, yTop + 0.001, 0.012, 12, 0, TAU, 0.001), 140, 0.0048, 7, true, matWeld);
-      addTube(g, new RingWobbleCurve(0.186, yTop + 0.001, 0.007, 24, 0, TAU, 0.001), 160, 0.0042, 7, true, matWeld);
+      addTorus(g, 0.172, 0.005, D.ccNegBossY0 + 0.003, matWeld, 5, 24);
+      addTube(g, new RingWobbleCurve(0.142, yTop + 0.001, 0.012, 10, 0, TAU, 0.001), 44, 0.0050, 4, true, matWeld);
+      addTube(g, new RingWobbleCurve(0.186, yTop + 0.001, 0.007, 13, 0, TAU, 0.001), 52, 0.0045, 4, true, matWeld);
     }
 
     // 4. Stamped spoke stiffening rails, contact keels, gussets & sinusoidal laser-weld seams
     var railGeo = new THREE.BoxGeometry(rWin1 - rWin0 + 0.03, 0.009, 0.014);
     var keelGeo = new THREE.BoxGeometry(rWin1 - rWin0 + 0.02, 0.007, 0.036);
     var gussetGeo = new THREE.BoxGeometry(0.055, 0.012, 0.016);
-    var tackGeo = new THREE.CylinderGeometry(0.008, 0.010, 0.005, 10);
+    var tackGeo = new THREE.CylinderGeometry(0.009, 0.011, 0.005, 8);
 
     var yWeldFace = isTop ? yTop + 0.001 : yTop + 0.0015;
     var yWeldBack = isTop ? yBot - 0.001 : yBot - 0.0015;
@@ -829,37 +823,29 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       var sp = new THREE.Group();
       sp.rotation.y = sa;
 
-      // Twin stamped edge rails along each spoke arm
       addMesh(sp, railGeo, matBody, rMid, isTop ? yTop + 0.003 : yBot - 0.003, 0.038);
       addMesh(sp, railGeo, matBody, rMid, isTop ? yTop + 0.003 : yBot - 0.003, -0.038);
-
-      // Embossed tabless-contact keel facing the folded foil
       addMesh(sp, keelGeo, matBody, rMid, isTop ? yBot + 0.002 : yTop - 0.002, 0);
-
-      // Radial gusset reinforcing hub-to-spoke transition
       addMesh(sp, gussetGeo, matBody, rHub + 0.022, isTop ? yTop + 0.004 : yBot - 0.004, 0);
 
-      // Micro tack-weld spots flanking the spoke ends
       addMesh(sp, tackGeo, matWeld, rWin0 + 0.02, yWeldFace, 0.026);
-      addMesh(sp, tackGeo, matWeld, rWin0 + 0.02, yWeldFace, -0.026);
-      addMesh(sp, tackGeo, matWeld, rWin1 - 0.02, yWeldFace, 0.026);
       addMesh(sp, tackGeo, matWeld, rWin1 - 0.02, yWeldFace, -0.026);
       g.add(sp);
 
       // Sinusoidal wobble-beam laser weld seams on BOTH visible faces of each spoke
       if (isTop) {
-        addTube(g, new RadialWobbleCurve(rWin0 - 0.008, rWin1 + 0.018, sa, yWeldFace, 0.016, 11, 0), 96, 0.0045, 7, false, matWeld);
-        addTube(g, new RadialWobbleCurve(rWin0 + 0.005, rWin1 + 0.005, sa, yWeldBack, 0.012, 9, 0), 72, 0.0036, 6, false, matWeld);
+        addTube(g, new RadialWobbleCurve(rWin0 - 0.008, rWin1 + 0.018, sa, yWeldFace, 0.016, 6, 0), 24, 0.0048, 4, false, matWeld);
+        addTube(g, new RadialWobbleCurve(rWin0 + 0.005, rWin1 + 0.005, sa, yWeldBack, 0.012, 5, 0), 20, 0.0038, 4, false, matWeld);
       } else {
         // Dual parallel laser-weld tracks on each negative collector spoke
-        addTube(g, new RadialWobbleCurve(rWin0 - 0.005, rWin1 + 0.015, sa, yWeldFace, 0.008, 12, 0.015), 88, 0.0038, 6, false, matWeld);
-        addTube(g, new RadialWobbleCurve(rWin0 - 0.005, rWin1 + 0.015, sa, yWeldFace, 0.008, 12, -0.015), 88, 0.0038, 6, false, matWeld);
-        addTube(g, new RadialWobbleCurve(rWin0 + 0.005, rWin1 + 0.010, sa, yWeldBack, 0.014, 10, 0), 76, 0.0040, 6, false, matWeld);
+        addTube(g, new RadialWobbleCurve(rWin0 - 0.005, rWin1 + 0.015, sa, yWeldFace, 0.008, 6, 0.015), 24, 0.0040, 4, false, matWeld);
+        addTube(g, new RadialWobbleCurve(rWin0 - 0.005, rWin1 + 0.015, sa, yWeldFace, 0.008, 6, -0.015), 24, 0.0040, 4, false, matWeld);
+        addTube(g, new RadialWobbleCurve(rWin0 + 0.005, rWin1 + 0.010, sa, yWeldBack, 0.014, 5, 0), 20, 0.0042, 4, false, matWeld);
       }
     }
 
     // Subtle circumferential tie-ring laser-weld stitch pattern on outer rim
-    addTube(g, new RingWobbleCurve(rOut - 0.045, isTop ? yTop + 0.001 : yBot - 0.001, 0.0035, 36, 0, TAU, 0), 180, 0.003, 6, true, matWeld);
+    addTube(g, new RingWobbleCurve(rOut - 0.045, isTop ? yTop + 0.001 : yBot - 0.001, 0.0035, 16, 0, TAU, 0), 64, 0.0034, 4, true, matWeld);
 
     return g;
   }
@@ -882,11 +868,11 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       for (var i = 0; i < 6; i++) {
         var a0 = (i / 6) * TAU + 0.16;
         var a1 = ((i + 1) / 6) * TAU - 0.16;
-        sTop.holes.push(makeRadialSlotPath(0.375, 0.565, a0, a1, 8));
+        sTop.holes.push(makeRadialSlotPath(0.375, 0.565, a0, a1, 4));
         var am = ((i + 0.5) / 6) * TAU;
-        sTop.holes.push(makeCircleHole(Math.cos(am) * 0.625, Math.sin(am) * 0.625, 0.022));
+        sTop.holes.push(makePolyHole(Math.cos(am) * 0.625, Math.sin(am) * 0.625, 0.022, 8));
       }
-      addExtrudeY(g, sTop, y0, y1, M.insMain, bt, bs, 48);
+      addExtrudeY(g, sTop, y0, y1, M.insMain, bt, bs, 20);
 
       // Downward L-section perimeter insulating skirt (clears ccplate & can roll-groove)
       var skirtRIn = 0.682;
@@ -896,7 +882,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
           [skirtRIn, D.insTopSkirtY0 + 0.004], [skirtRIn + 0.003, D.insTopSkirtY0],
           [rOut - 0.003, D.insTopSkirtY0], [rOut, D.insTopSkirtY0 + 0.004],
           [rOut, y0 + 0.002], [skirtRIn, y0 + 0.002], [skirtRIn, D.insTopSkirtY0 + 0.004]
-        ], M.insRib, 16, sk * (TAU / 6) + 0.0175, segSpan);
+        ], M.insRib, 6, sk * (TAU / 6) + 0.0175, segSpan);
       }
 
       // 6 upper radial standoff locating ribs (spacing beneath cap outside gasket lower flange)
@@ -914,7 +900,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       addLathe(g, [
         [rIn, y0], [rIn + 0.020, y0], [rIn + 0.020, y1 + 0.004],
         [rIn + 0.004, y1 + 0.004], [rIn, y1], [rIn, y0]
-      ], M.insRib, 56);
+      ], M.insRib, 24);
     } else {
       var bRIn = D.insBotRIn;
       var bROut = D.insBotROut;
@@ -928,22 +914,22 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       for (var j = 0; j < 8; j++) {
         var ba0 = (j / 8) * TAU + 0.14;
         var ba1 = ((j + 1) / 8) * TAU - 0.14;
-        sBot.holes.push(makeRadialSlotPath(0.335, 0.625, ba0, ba1, 8));
+        sBot.holes.push(makeRadialSlotPath(0.335, 0.625, ba0, ba1, 4));
       }
-      addExtrudeY(g, sBot, by0, by1, M.insMain, bbt, bbs, 48);
+      addExtrudeY(g, sBot, by0, by1, M.insMain, bbt, bbs, 20);
 
       // Upward chamfered outer locating rim cradling negative collector outer perimeter
       addLathe(g, [
         [0.708, by1 - 0.002], [bROut, by1 - 0.002], [bROut, D.insBotRimY1 - 0.005],
         [bROut - 0.005, D.insBotRimY1], [0.713, D.insBotRimY1],
         [0.708, D.insBotRimY1 - 0.006], [0.708, by1 - 0.002]
-      ], M.insRib, 64);
+      ], M.insRib, 32);
 
       // Inner reinforcing collar & 8 radial spacer pads on lower face
       addLathe(g, [
         [bRIn, by0], [bRIn + 0.024, by0], [bRIn + 0.024, by1 + 0.005],
         [bRIn + 0.004, by1 + 0.005], [bRIn, by1], [bRIn, by0]
-      ], M.insRib, 56);
+      ], M.insRib, 24);
 
       var padGeo = new THREE.BoxGeometry(0.180, 0.004, 0.024);
       for (var p = 0; p < 8; p++) {
@@ -976,13 +962,13 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [0.360, y1 + 0.002], [rIn + 0.005, y1 + 0.002], [rIn, y1 - 0.004],
       [rIn, y0 + 0.004], [rIn + 0.004, y0]
     ];
-    addLathe(g, capProf, M.capMain, 80);
+    addLathe(g, capProf, M.capMain, 32);
 
     // Outer circumferential pulsed laser-weld seam ring
-    addTube(g, new RingWobbleCurve(rOut - 0.014, y1 + 0.0005, 0.0032, 48, 0, TAU, 0.0008), 220, 0.0036, 6, true, M.capBurnish);
+    addTube(g, new RingWobbleCurve(rOut - 0.014, y1 + 0.0005, 0.0032, 18, 0, TAU, 0.0008), 72, 0.0038, 4, true, M.capBurnish);
 
     // 4 outer assembly fixture indexing dimples
-    var idxGeo = new THREE.CylinderGeometry(0.013, 0.010, 0.004, 14);
+    var idxGeo = new THREE.CylinderGeometry(0.013, 0.010, 0.004, 8);
     for (var d = 0; d < 4; d++) {
       var da = d * PI * 0.5 + PI * 0.25;
       addMesh(g, idxGeo, M.steelGroove, Math.cos(da) * 0.700, y1, Math.sin(da) * 0.700);
@@ -994,19 +980,19 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
 
     // Primary C-shaped V-score groove (dark recessed core + coined bright flanking shoulders)
     var rScore1 = 0.528;
-    addTube(g, new VentScoreCurve(rScore1, yWell + 0.001, aStart, aEnd, 1, 0.036), 140, 0.0068, 7, false, M.steelGroove);
-    addTube(g, new VentScoreCurve(rScore1 - 0.011, yWell + 0.0022, aStart + 0.03, aEnd - 0.03, 0, 0), 120, 0.0034, 6, false, M.capBurnish);
-    addTube(g, new VentScoreCurve(rScore1 + 0.011, yWell + 0.0022, aStart + 0.03, aEnd - 0.03, 0, 0), 120, 0.0034, 6, false, M.capBurnish);
+    addTube(g, new VentScoreCurve(rScore1, yWell + 0.001, aStart, aEnd, 1, 0.036), 48, 0.0068, 5, false, M.steelGroove);
+    addTube(g, new VentScoreCurve(rScore1 - 0.011, yWell + 0.0022, aStart + 0.03, aEnd - 0.03, 0, 0), 44, 0.0034, 4, false, M.capBurnish);
+    addTube(g, new VentScoreCurve(rScore1 + 0.011, yWell + 0.0022, aStart + 0.03, aEnd - 0.03, 0, 0), 44, 0.0034, 4, false, M.capBurnish);
 
     // Secondary inner stress-hinge arc score groove
     var rScore2 = 0.432;
-    addTube(g, new VentScoreCurve(rScore2, yWell + 0.001, aStart + 0.16, aEnd - 0.16, 0, 0), 110, 0.0048, 6, false, M.steelGroove);
-    addTube(g, new VentScoreCurve(rScore2 - 0.008, yWell + 0.002, aStart + 0.18, aEnd - 0.18, 0, 0), 100, 0.0024, 6, false, M.capBurnish);
+    addTube(g, new VentScoreCurve(rScore2, yWell + 0.001, aStart + 0.16, aEnd - 0.16, 0, 0), 40, 0.0048, 4, false, M.steelGroove);
+    addTube(g, new VentScoreCurve(rScore2 - 0.008, yWell + 0.002, aStart + 0.18, aEnd - 0.18, 0, 0), 36, 0.0024, 4, false, M.capBurnish);
 
     // Underside matching score relief groove visible from beneath
-    addTube(g, new VentScoreCurve(rScore1, y0 + 0.0045, aStart, aEnd, 0, 0), 110, 0.0048, 6, false, M.steelGroove);
+    addTube(g, new VentScoreCurve(rScore1, y0 + 0.0045, aStart, aEnd, 0, 0), 40, 0.0048, 4, false, M.steelGroove);
 
-    // 6 radial / chevron tear-initiation score notches branching off the primary C-groove
+    // 6 radial tear-initiation score notches branching off the primary C-groove
     var notchAngles = [1.05, 1.88, 2.72, 3.56, 4.40, 5.23];
     var notchBarGeo = new THREE.BoxGeometry(0.088, 0.005, 0.009);
     var notchEdgeGeo = new THREE.BoxGeometry(0.088, 0.004, 0.004);
@@ -1021,7 +1007,7 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
 
     // 2 stress-relief tear-stop circular eyelets at the ends of the C-score
-    var eyeGeo = new THREE.TorusGeometry(0.016, 0.004, 8, 20);
+    var eyeGeo = new THREE.TorusGeometry(0.016, 0.004, 5, 12);
     eyeGeo.rotateX(PI * 0.5);
     addMesh(g, eyeGeo, M.capBurnish, Math.cos(aStart) * (rScore1 - 0.036), yWell + 0.002, Math.sin(aStart) * (rScore1 - 0.036));
     addMesh(g, eyeGeo, M.capBurnish, Math.cos(aEnd) * (rScore1 - 0.036), yWell + 0.002, Math.sin(aEnd) * (rScore1 - 0.036));
@@ -1032,19 +1018,17 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     addLathe(portG, [
       [0.052, yWell], [0.082, yWell], [0.082, yWell + 0.008],
       [0.075, yWell + 0.011], [0.058, yWell + 0.011], [0.052, yWell + 0.006], [0.052, yWell]
-    ], M.capMain, 32);
-    // Sealed stainless filling pin head
+    ], M.capMain, 16);
     addLathe(portG, [
       [0.000, yWell + 0.001], [0.048, yWell + 0.001], [0.054, yWell + 0.006],
       [0.054, yWell + 0.010], [0.044, yWell + 0.013], [0.016, yWell + 0.013],
       [0.010, yWell + 0.010], [0.000, yWell + 0.010]
-    ], M.steelBright, 32);
-    // Miniature circular laser-weld seal bead around injection nail
-    addTube(portG, new RingWobbleCurve(0.055, yWell + 0.0105, 0.002, 16, 0, TAU, 0.0005), 64, 0.0025, 6, true, M.weldPos);
+    ], M.steelBright, 16);
+    addTube(portG, new RingWobbleCurve(0.055, yWell + 0.0105, 0.002, 8, 0, TAU, 0.0005), 24, 0.0028, 4, true, M.weldPos);
     g.add(portG);
 
     // Raised inner gasket-seat burnished collar ring
-    addTorus(g, 0.308, 0.004, y1 + 0.002, M.capBurnish, 8, 56);
+    addTorus(g, 0.308, 0.004, y1 + 0.002, M.capBurnish, 5, 24);
 
     return g;
   }
@@ -1068,18 +1052,18 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [0.288, D.gaskUpY1 - 0.005], [rIn + 0.005, D.gaskUpY1 - 0.005],
       [rIn, D.gaskUpY1 - 0.009], [rIn, D.gaskLowY0 + 0.004], [rIn + 0.004, D.gaskLowY0]
     ];
-    addLathe(g, gaskProf, M.gaskMain, 64);
+    addLathe(g, gaskProf, M.gaskMain, 28);
 
     // Twin molded elastomeric O-ring compression sealing beads on upper and lower faces
-    addTorus(g, 0.305, 0.0038, D.gaskUpY1 + 0.001, M.gaskBead, 8, 56);
-    addTorus(g, 0.328, 0.0036, D.gaskUpY1 + 0.001, M.gaskBead, 8, 56);
-    addTorus(g, 0.280, 0.0035, D.gaskLowY1 - 0.001, M.gaskBead, 8, 56);
-    addTorus(g, 0.305, 0.0035, D.gaskLowY0 + 0.001, M.gaskBead, 8, 56);
+    addTorus(g, 0.305, 0.0038, D.gaskUpY1 + 0.001, M.gaskBead, 5, 24);
+    addTorus(g, 0.328, 0.0036, D.gaskUpY1 + 0.001, M.gaskBead, 5, 24);
+    addTorus(g, 0.280, 0.0035, D.gaskLowY1 - 0.001, M.gaskBead, 5, 24);
+    addTorus(g, 0.305, 0.0035, D.gaskLowY0 + 0.001, M.gaskBead, 5, 24);
 
-    // 12 radial anti-rotation / compression-indicator ribs around upper perimeter rim
-    var ribGeo = new THREE.BoxGeometry(0.036, 0.008, 0.010);
-    for (var i = 0; i < 12; i++) {
-      var a = (i / 12) * TAU;
+    // 8 radial anti-rotation / compression-indicator ribs around upper perimeter rim
+    var ribGeo = new THREE.BoxGeometry(0.036, 0.008, 0.012);
+    for (var i = 0; i < 8; i++) {
+      var a = (i / 8) * TAU;
       var rm = new THREE.Mesh(ribGeo, M.gaskBead);
       rm.position.set(Math.cos(a) * 0.322, D.gaskUpY1 - 0.003, Math.sin(a) * 0.322);
       rm.rotation.y = -a;
@@ -1113,33 +1097,30 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [D.termLowR - 0.012, D.termLowY0], [D.termLowR, D.termLowY0 + 0.006],
       [D.termLowR, D.termLowY1 - 0.003], [rShk + 0.008, D.termLowY1],
       [rShk, D.termLowY1 + 0.005],
-      // Central shank with 2 hermetic labyrinth grip grooves
       [rShk, 1.300], [rShk - 0.008, 1.304], [rShk - 0.008, 1.312], [rShk, 1.316],
       [rShk, 1.334], [rShk - 0.008, 1.338], [rShk - 0.008, 1.346], [rShk, 1.350],
       [rShk, D.termHeadY0 - 0.003],
-      // Upper flanged anti-rotation collar
       [rCol - 0.008, D.termHeadY0], [rCol, D.termHeadY0 + 0.006],
       [rCol, 1.394], [rCol - 0.007, 1.400], [rPad + 0.006, 1.400],
-      // Raised busbar laser-weld contact plateau with bevel & top alignment groove
       [rPad, 1.406], [rPad, D.termHeadY1 - 0.012], [rPad - 0.014, D.termHeadY1],
       [0.165, D.termHeadY1], [0.158, D.termHeadY1 - 0.006], [0.146, D.termHeadY1 - 0.006],
       [0.139, D.termHeadY1], [0.052, D.termHeadY1], [0.044, D.termHeadY1 - 0.009],
       [0.000, D.termHeadY1 - 0.009]
     ];
-    addLathe(g, termProf, M.termAl, 64);
+    addLathe(g, termProf, M.termAl, 28);
 
     // Polished clad busbar-weld plateau inlay ring
     addLathe(g, [
       [0.056, D.termHeadY1 - 0.001], [0.136, D.termHeadY1 - 0.001],
       [0.136, D.termHeadY1 + 0.0012], [0.056, D.termHeadY1 + 0.0012],
       [0.056, D.termHeadY1 - 0.001]
-    ], M.termPad, 48);
-    addTorus(g, 0.152, 0.003, D.termHeadY1 - 0.004, M.termShank, 8, 48);
+    ], M.termPad, 24);
+    addTorus(g, 0.152, 0.003, D.termHeadY1 - 0.004, M.termShank, 5, 24);
 
-    // 24 machined anti-rotation knurling teeth around upper collar perimeter
-    var knurlGeo = new THREE.BoxGeometry(0.007, 0.022, 0.011);
-    for (var k = 0; k < 24; k++) {
-      var ka = (k / 24) * TAU;
+    // 12 machined anti-rotation knurling teeth around upper collar perimeter
+    var knurlGeo = new THREE.BoxGeometry(0.008, 0.022, 0.016);
+    for (var k = 0; k < 12; k++) {
+      var ka = (k / 12) * TAU;
       var km = new THREE.Mesh(knurlGeo, M.termShank);
       km.position.set(Math.cos(ka) * (rCol - 0.001), 1.384, Math.sin(ka) * (rCol - 0.001));
       km.rotation.y = -ka;
@@ -1156,10 +1137,10 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       g.add(qm);
     }
 
-    // 12 radial cold-formed spin-rivet crimp lobes on lower peened upset flange
-    var lobeGeo = new THREE.BoxGeometry(0.072, 0.008, 0.016);
-    for (var c = 0; c < 12; c++) {
-      var ca = (c / 12) * TAU;
+    // 8 radial cold-formed spin-rivet crimp lobes on lower peened upset flange
+    var lobeGeo = new THREE.BoxGeometry(0.072, 0.008, 0.020);
+    for (var c = 0; c < 8; c++) {
+      var ca = (c / 8) * TAU;
       var cm = new THREE.Mesh(lobeGeo, M.termShank);
       cm.position.set(Math.cos(ca) * 0.158, D.termLowY0 + 0.005, Math.sin(ca) * 0.158);
       cm.rotation.y = -ca;
@@ -1186,13 +1167,13 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       [rCol, hh - 0.008], [rCol - 0.008, hh], [rIn + 0.008, hh],
       [rIn, hh - 0.010], [rIn, -hh + 0.010], [rIn + 0.008, -hh]
     ];
-    addLathe(g, pinProf, M.pinSteel, 48);
+    addLathe(g, pinProf, M.pinSteel, 20);
 
     // Bright hardened guide bushing bevel collars + 4 internal mandrel-drive keyways at both ends
     var keyGeo = new THREE.BoxGeometry(0.008, 0.052, 0.014);
     for (var e = -1; e <= 1; e += 2) {
-      addTorus(g, (rIn + rCol) * 0.5, 0.008, e * (hh - 0.006), M.pinCollar, 8, 40);
-      addTorus(g, rCol - 0.001, 0.0045, e * (hh - 0.026), M.pinCollar, 8, 40);
+      addTorus(g, (rIn + rCol) * 0.5, 0.008, e * (hh - 0.006), M.pinCollar, 5, 18);
+      addTorus(g, rCol - 0.001, 0.0045, e * (hh - 0.026), M.pinCollar, 5, 18);
       for (var kw = 0; kw < 4; kw++) {
         var kwa = (kw / 4) * TAU;
         var km = new THREE.Mesh(keyGeo, M.pinSlot);
@@ -1212,14 +1193,14 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
       g.add(fm);
     }
 
-    // Staggered axial gas-vent & electrolyte-circulation port rings (11 axial levels x 6 slots)
-    var slotGeo = new THREE.BoxGeometry(0.008, 0.068, 0.024);
-    var bezelGeo = new THREE.BoxGeometry(0.006, 0.080, 0.032);
-    for (var lv = -5; lv <= 5; lv++) {
-      var ly = lv * 0.175;
-      var ph = (lv % 2 === 0 ? 0.5 : 0) * (TAU / 6);
-      for (var p = 0; p < 6; p++) {
-        var pa = ph + (p / 6) * TAU + TAU / 12;
+    // Staggered axial gas-vent & electrolyte-circulation port rings (7 axial levels x 4 slots)
+    var slotGeo = new THREE.BoxGeometry(0.008, 0.076, 0.028);
+    var bezelGeo = new THREE.BoxGeometry(0.006, 0.088, 0.036);
+    for (var lv = -3; lv <= 3; lv++) {
+      var ly = lv * 0.275;
+      var ph = (lv % 2 === 0 ? 0.5 : 0) * (TAU / 4);
+      for (var p = 0; p < 4; p++) {
+        var pa = ph + (p / 4) * TAU + TAU / 8;
         var pg = new THREE.Group();
         pg.rotation.y = pa;
         addMesh(pg, bezelGeo, M.pinCollar, rOut + 0.0005, ly, 0);
@@ -1229,8 +1210,8 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
     }
 
     // Twin counter-wound helical reinforcement micro-ribs wrapping the core tube
-    addTube(g, new HelixCurve(rOut + 0.0025, -hh + 0.09, hh - 0.09, 3.0, 0, 0, 0), 120, 0.0032, 6, false, M.pinCollar);
-    addTube(g, new HelixCurve(rOut + 0.0025, -hh + 0.09, hh - 0.09, -3.0, PI, 0, 0), 120, 0.0032, 6, false, M.pinCollar);
+    addTube(g, new HelixCurve(rOut + 0.0025, -hh + 0.09, hh - 0.09, 3.0, 0, 0, 0), 48, 0.0034, 4, false, M.pinCollar);
+    addTube(g, new HelixCurve(rOut + 0.0025, -hh + 0.09, hh - 0.09, -3.0, PI, 0, 0), 48, 0.0034, 4, false, M.pinCollar);
 
     return g;
   }
@@ -1246,78 +1227,74 @@ window.GEMINI_MODELS.batt_cyl = function (THREE) {
 
     // 1. Translucent annular wetting film with smooth capillary surface undulation & concave menisci
     var envProf = [];
-    // Bottom concave capillary meniscus lip (outer wall dips lower than inner edge)
     envProf.push([rIn + 0.004, yB - 0.004]);
     envProf.push([rIn + 0.011, yB - 0.012]);
     envProf.push([rOut - 0.004, yB - 0.024]);
     envProf.push([rOut, yB - 0.020]);
 
-    // Outer undulating fluid wall (subtle harmonic wave shimmer)
-    var wallSteps = 28;
+    var wallSteps = 12;
     for (var i = 0; i <= wallSteps; i++) {
       var u = i / wallSteps;
       var yy = yB + (yT - yB) * u;
-      var wave = Math.sin(u * 5 * TAU) * 0.0022;
+      var wave = Math.sin(u * 4 * TAU) * 0.0024;
       envProf.push([rOut + wave, yy]);
     }
 
-    // Top concave capillary meniscus collar (outer wall climbs higher by surface tension)
     envProf.push([rOut, yT + 0.022]);
     envProf.push([rOut - 0.004, yT + 0.026]);
     envProf.push([rIn + 0.011, yT + 0.012]);
     envProf.push([rIn + 0.004, yT + 0.004]);
     envProf.push([rIn, yT]);
 
-    // Inner wetting wall descending cleanly back to bottom
     for (var j = wallSteps; j >= 0; j--) {
       var v = j / wallSteps;
       var y2 = yB + (yT - yB) * v;
-      var w2 = Math.cos(v * 5 * TAU) * 0.0014;
+      var w2 = Math.cos(v * 4 * TAU) * 0.0015;
       envProf.push([rIn + w2, y2]);
     }
     envProf.push([rIn + 0.004, yB - 0.004]);
-    addLathe(g, envProf, M.lyteShell, 72);
+    addLathe(g, envProf, M.lyteShell, 28);
 
     // 2. Gleaming upper & lower capillary meniscus highlight rings
-    addTorus(g, rOut - 0.004, 0.0055, yT + 0.022, M.lyteMeniscus, 10, 64);
-    addTorus(g, rIn + 0.008, 0.0042, yT + 0.008, M.lyteMeniscus, 10, 64);
-    addTorus(g, rOut - 0.004, 0.0055, yB - 0.020, M.lyteMeniscus, 10, 64);
-    addTorus(g, rIn + 0.008, 0.0042, yB - 0.008, M.lyteMeniscus, 10, 64);
+    addTorus(g, rOut - 0.004, 0.0055, yT + 0.022, M.lyteMeniscus, 5, 28);
+    addTorus(g, rIn + 0.008, 0.0042, yT + 0.008, M.lyteMeniscus, 5, 28);
+    addTorus(g, rOut - 0.004, 0.0055, yB - 0.020, M.lyteMeniscus, 5, 28);
+    addTorus(g, rIn + 0.008, 0.0042, yB - 0.008, M.lyteMeniscus, 5, 28);
 
-    // 3. Five subtle annular ionic-diffusion wave ripple rings along the fluid column
-    var rippleYs = [-0.82, -0.41, 0.0, 0.41, 0.82];
+    // 3. Three annular ionic-diffusion wave ripple rings along the fluid column
+    var rippleYs = [-0.68, 0.0, 0.68];
     for (var rp = 0; rp < rippleYs.length; rp++) {
-      addTorus(g, (rIn + rOut) * 0.5, 0.0052, rippleYs[rp], M.lyteMeniscus, 8, 64);
+      addTorus(g, (rIn + rOut) * 0.5, 0.0055, rippleYs[rp], M.lyteMeniscus, 5, 28);
     }
 
-    // 4. Six helical capillary wicking / ion-transport fluid streams inside the annular gap
+    // 4. Four helical capillary wicking / ion-transport fluid streams inside the annular gap
     var rMid = (rIn + rOut) * 0.5;
-    for (var h = 0; h < 6; h++) {
-      var phase = (h / 6) * TAU;
-      var hCurve = new HelixCurve(rMid, yB + 0.02, yT - 0.02, h % 2 === 0 ? 1.15 : -1.15, phase, 0.003, 4);
-      addTube(g, hCurve, 84, 0.0055, 6, false, M.lyteVein);
+    for (var h = 0; h < 4; h++) {
+      var phase = (h / 4) * TAU;
+      var hCurve = new HelixCurve(rMid, yB + 0.02, yT - 0.02, h % 2 === 0 ? 1.15 : -1.15, phase, 0.003, 3);
+      addTube(g, hCurve, 32, 0.0058, 4, false, M.lyteVein);
     }
 
     // 5. Suspended glossy electrolyte micro-droplets & rising meniscus beads
-    var dropGeoS = new THREE.SphereGeometry(0.011, 10, 8);
-    var dropGeoM = new THREE.SphereGeometry(0.016, 10, 8);
-    for (var dr = 0; dr < 24; dr++) {
-      var da = (dr / 24) * TAU;
+    var dropGeoS = new THREE.SphereGeometry(0.012, 8, 6);
+    var dropGeoM = new THREE.SphereGeometry(0.017, 8, 6);
+    for (var dr = 0; dr < 12; dr++) {
+      var da = (dr / 12) * TAU;
       var topDrop = dr % 2 === 0;
       var dy = topDrop
-        ? (yT + 0.022 + (dr % 4) * 0.0035)
-        : (yB - 0.020 - (dr % 4) * 0.0035);
+        ? (yT + 0.022 + (dr % 3) * 0.004)
+        : (yB - 0.020 - (dr % 3) * 0.004);
       var dm = new THREE.Mesh(dr % 3 === 0 ? dropGeoM : dropGeoS, M.lyteDrop);
       dm.position.set(Math.cos(da) * rMid, dy, Math.sin(da) * rMid);
-      dm.scale.set(0.72, 1.25, 0.72);
+      dm.scale.set(0.74, 1.25, 0.74);
       g.add(dm);
     }
-    for (var b = 0; b < 18; b++) {
-      var ba = (b / 18) * TAU + 0.18;
-      var by = -0.92 + (b / 17) * 1.84;
+    for (var b = 0; b < 8; b++) {
+      var ba = (b / 8) * TAU + 0.22;
+      var by = -0.84 + (b / 7) * 1.68;
       var bm = new THREE.Mesh(b % 2 === 0 ? dropGeoS : dropGeoM, M.lyteDrop);
       bm.position.set(Math.cos(ba) * rMid, by, Math.sin(ba) * rMid);
-      bm.scale.set(0.65, 1.35, 0.65);
+      bm.scale.set(0.68, 1.35, 0.68);
       g.add(bm);
     }
 
