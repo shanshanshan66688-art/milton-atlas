@@ -1,6 +1,6 @@
 <title>拆解图鉴</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Noto+Serif+SC:wght@400;600&display=swap" media="print" onload="this.media=\'all\'">
 <style>
 /* 版式：一张可操作的爆炸图。左边是图纸（3D 台面 + 件号表），右边是图注（产业链、供应商、研报）。 */
 :root{
@@ -214,8 +214,8 @@ body.home #home{display:block}
   <aside id="panel" aria-live="polite"></aside>
 </main>
 <section id="home" aria-label="总目录"></section>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
 <script>
 /* 数据层：来源、部件、供应商。所有事实条目都带来源编号；没有出处的地方明确写“未取得出处”。 */
 const SRC = {
