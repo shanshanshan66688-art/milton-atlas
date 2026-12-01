@@ -13,7 +13,8 @@ const CATS=[
    {id:'optics',name:'高速光模块与共封装光学',en:'Optical transceivers & CPO',status:'live',path:['可插拔模块','硅光引擎','激光器芯片']},
    {id:'euv',name:'极紫外光刻机',en:'EUV lithography scanner',status:'live',path:['整机','光源','投影物镜','工件台']},
    {id:'etch',name:'刻蚀与薄膜设备',en:'Etch & deposition tools',status:'live',path:['整机','反应腔','射频电源','静电吸盘']},
-   {name:'高带宽内存 HBM',en:'High-bandwidth memory',id:'hbm',status:'live',path:['HBM 堆栈','DRAM 芯粒','硅通孔与微凸点','封装基板']}]},
+   {name:'高带宽内存 HBM',en:'High-bandwidth memory',id:'hbm',status:'live',path:['HBM 堆栈','DRAM 芯粒','硅通孔与微凸点','封装基板']},
+   {name:'CoWoS 先进封装',en:'2.5D advanced packaging',status:'planned',path:['封装整体','硅中介层','封装基板','底填与散热盖']}]},
  {id:'robot',name:'机器人',en:'ROBOTICS',note:'关节是成本的大头，也是分歧最大的地方。',topics:[
    {id:'humanoid',name:'人形机器人',en:'Humanoid robot',status:'live',path:['整机','旋转关节','谐波减速器','直线关节','灵巧手']},
    {id:'sixaxis',name:'工业六轴机器人',en:'Six-axis industrial robot',status:'live',path:['整机','RV 减速器','伺服电机','控制柜']},
@@ -32,13 +33,15 @@ const CATS=[
    {id:'gasturbine',name:'重型燃气轮机',en:'Heavy-duty gas turbine',status:'live',path:['整机','压气机','燃烧室','透平叶片']},
    {id:'transformer',name:'大型电力变压器',en:'Power transformer',status:'live',path:['整机','铁芯与取向硅钢','绕组','套管与分接开关']},
    {name:'储能集装箱',en:'Grid battery container',id:'bess',status:'live',path:['集装箱','电池簇','变流器','液冷机组']},
-   {name:'光伏组件',en:'Solar module',id:'solar',status:'live',path:['组件','电池片','硅片','银浆与玻璃']}]},
+   {name:'光伏组件',en:'Solar module',id:'solar',status:'live',path:['组件','电池片','硅片','银浆与玻璃']},
+   {name:'海上风电机组',en:'Offshore wind turbine',status:'planned',path:['整机','机舱','主轴承与齿轮箱','叶片']}]},
  {id:'consumer',name:'消费电子',en:'CONSUMER ELECTRONICS',note:'拆机资料最多，最适合练手。',topics:[
    {id:'foldable',name:'折叠屏手机',en:'Foldable phone',status:'live',path:['整机','铰链','柔性屏','超薄玻璃']},
    {id:'glasses',name:'智能眼镜',en:'AI / AR glasses',status:'live',path:['整机','光波导','微显示屏','镜腿电池']}]},
  {id:'med',name:'医疗器械',en:'MEDICAL DEVICES',note:'结构件不起眼，产能却卡得很死。',topics:[
    {name:'预充式注射笔',en:'Autoinjector pen',id:'pen',status:'live',path:['注射笔','卡式瓶','胶塞','弹簧与注塑件']},
-   {name:'CT 机',en:'CT scanner',id:'ct',status:'live',path:['整机','球管','探测器','滑环']}]}
+   {name:'CT 机',en:'CT scanner',id:'ct',status:'live',path:['整机','球管','探测器','滑环']},
+   {id:'cgm',name:'连续血糖监测仪',en:'Continuous glucose monitor',status:'live',path:['传感器贴片','酶电极','发射器','施针器']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
