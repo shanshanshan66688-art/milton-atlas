@@ -14,7 +14,8 @@ const CATS=[
    {id:'euv',name:'极紫外光刻机',en:'EUV lithography scanner',status:'live',path:['整机','光源','投影物镜','工件台']},
    {id:'etch',name:'刻蚀与薄膜设备',en:'Etch & deposition tools',status:'live',path:['整机','反应腔','射频电源','静电吸盘']},
    {name:'高带宽内存 HBM',en:'High-bandwidth memory',id:'hbm',status:'live',path:['HBM 堆栈','DRAM 芯粒','硅通孔与微凸点','封装基板']},
-   {id:'cowos',name:'CoWoS 先进封装',en:'CoWoS advanced packaging',status:'live',path:['封装整体','硅中介层','封装基板','底填与散热盖']}]},
+   {id:'cowos',name:'CoWoS 先进封装',en:'CoWoS advanced packaging',status:'live',path:['封装整体','硅中介层','封装基板','底填与散热盖']},
+   {name:'服务器液冷系统',en:'Data-center liquid cooling',status:'planned',path:['液冷机柜','冷量分配单元 CDU','冷板','快速接头']}]},
  {id:'robot',name:'机器人',en:'ROBOTICS',note:'关节是成本的大头，也是分歧最大的地方。',topics:[
    {id:'humanoid',name:'人形机器人',en:'Humanoid robot',status:'live',path:['整机','旋转关节','谐波减速器','直线关节','灵巧手']},
    {id:'sixaxis',name:'工业六轴机器人',en:'Six-axis industrial robot',status:'live',path:['整机','RV 减速器','伺服电机','控制柜']},
@@ -43,7 +44,7 @@ const CATS=[
    {name:'预充式注射笔',en:'Autoinjector pen',id:'pen',status:'live',path:['注射笔','卡式瓶','胶塞','弹簧与注塑件']},
    {name:'CT 机',en:'CT scanner',id:'ct',status:'live',path:['整机','球管','探测器','滑环']},
    {id:'cgm',name:'连续血糖监测仪',en:'Continuous glucose monitor',status:'live',path:['传感器贴片','酶电极','发射器','施针器']},
-   {name:'超声探头',en:'Ultrasound probe',status:'planned',path:['探头','压电阵列','匹配层与声透镜','线缆与连接器']}]}
+   {id:'usprobe',name:'超声探头',en:'Ultrasound probe',status:'live',path:['探头','压电阵列','匹配层与声透镜','线缆与连接器']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
