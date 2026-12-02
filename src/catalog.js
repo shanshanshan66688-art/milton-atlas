@@ -50,7 +50,7 @@ const CATS=[
    {id:'ipump',name:'胰岛素贴片泵',en:'Insulin patch pump',status:'live',path:['贴片泵','泵送机构','储药器','控制板']},
    {id:'endo',name:'电子内窥镜',en:'Video endoscope',status:'live',path:['内窥镜','插入管与弯曲段','先端部','操作部']},
    {id:'pacer',name:'心脏起搏器',en:'Cardiac pacemaker',status:'live',path:['起搏器','脉冲发生器','电极导线','无导线起搏器']},
-   {name:'人工耳蜗',en:'Cochlear implant',status:'planned',path:['人工耳蜗系统','言语处理器','植入体','电极阵列']}]}
+   {id:'cochlear',name:'人工耳蜗',en:'Cochlear implant',status:'live',path:['人工耳蜗系统','言语处理器','植入体','电极阵列']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
