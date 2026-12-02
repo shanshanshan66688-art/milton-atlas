@@ -54,7 +54,8 @@ const CATS=[
    {id:'mri',name:'磁共振',en:'MRI scanner',status:'live',path:['磁共振整机','超导磁体','梯度线圈','射频线圈']},
    {id:'ecmo',name:'ECMO 体外膜肺氧合',en:'ECMO system',status:'live',path:['ECMO 整机与管路','膜式氧合器','离心泵与驱动','管路与插管']},
    {id:'tavr',name:'TAVR 经导管主动脉瓣',en:'Transcatheter aortic valve',status:'live',path:['经导管主动脉瓣置换','经导管主动脉瓣膜','输送系统','杂交手术室术中设备']},
-   {id:'linac',name:'医用直线加速器',en:'Medical linear accelerator',status:'live',path:['医用直线加速器','治疗头','加速与射频系统','放疗机房与配套']}]}
+   {id:'linac',name:'医用直线加速器',en:'Medical linear accelerator',status:'live',path:['医用直线加速器','治疗头','加速与射频系统','放疗机房与配套']},
+   {id:'dialysis',name:'血液透析机',en:'Hemodialysis machine',status:'live',path:['血液透析机','血液透析器','体外循环与血泵','水处理与透析中心']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
