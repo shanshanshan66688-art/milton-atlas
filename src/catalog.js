@@ -53,7 +53,8 @@ const CATS=[
    {id:'cochlear',name:'人工耳蜗',en:'Cochlear implant',status:'live',path:['人工耳蜗系统','言语处理器','植入体','电极阵列']},
    {id:'mri',name:'磁共振',en:'MRI scanner',status:'live',path:['磁共振整机','超导磁体','梯度线圈','射频线圈']},
    {id:'ecmo',name:'ECMO 体外膜肺氧合',en:'ECMO system',status:'live',path:['ECMO 整机与管路','膜式氧合器','离心泵与驱动','管路与插管']},
-   {id:'tavr',name:'TAVR 经导管主动脉瓣',en:'Transcatheter aortic valve',status:'live',path:['经导管主动脉瓣置换','经导管主动脉瓣膜','输送系统','杂交手术室术中设备']}]}
+   {id:'tavr',name:'TAVR 经导管主动脉瓣',en:'Transcatheter aortic valve',status:'live',path:['经导管主动脉瓣置换','经导管主动脉瓣膜','输送系统','杂交手术室术中设备']},
+   {id:'linac',name:'医用直线加速器',en:'Medical linear accelerator',status:'live',path:['医用直线加速器','治疗头','加速与射频系统','放疗机房与配套']}]}
 ];
 
 /* 范式：每个课题都照同一张表做。 */
